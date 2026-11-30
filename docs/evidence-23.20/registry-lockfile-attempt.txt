@@ -1,0 +1,7 @@
+Command:
+npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+Environment: /tmp/acms-23.20-work
+Tool timeout: 180 seconds
+Result: command timed out; package-lock.json was not created.
+This is an environment/network limitation, not a successful dependency resolution.

@@ -1,0 +1,538 @@
+# ACMS Stage 64 — Real Project Map
+
+## Environment and repository state
+
+- Node runtime observed: `v22.16.0`
+- npm runtime observed: `10.9.2`
+- Package declares Node: `>=20.9.0`
+- Package manager metadata: `npm@10.8.2`
+- Git metadata: not present in the extracted working directory; diff/status history cannot be verified.
+- `node_modules`: absent; TypeScript, Next, Prisma, ESLint, Expo/EAS builds cannot be assumed runnable.
+
+## Stack versions declared
+
+- Next.js: `15.5.29`
+- React: `^18.3.1`
+- React DOM: `^18.3.1`
+- Prisma Client: `5.22.0`
+- Prisma CLI: `5.22.0`
+- TypeScript: `^5.6.3`
+- Zod: `4.6.7`
+
+## Package scripts (selected)
+
+- `dev`: `node scripts/generate-prisma.mjs && node scripts/run-next.mjs dev`
+- `build`: `node scripts/build-acms.mjs`
+- `start`: `node scripts/run-next.mjs start`
+- `lint`: `eslint .`
+- `test`: `tsx --test tests/core.test.ts tests/rbac.test.ts tests/messenger.test.ts tests/face.test.ts tests/biometric.test.ts tests/transfer.test.ts tests/i18n.test.ts tests/security.test.ts tests/capture.test.ts tests/portal.test.ts tests/routing.test.ts tests/workflow.test.ts tests/payment.test.ts tests/stage38-billing.test.ts tests/stage38-finance-gate.test.ts tests/stage56-rial-invoice.test.mjs tests/gov-integration.test.ts tests/gov-exchange.test.ts tests/transfer-bank-gov.test.ts tests/appointment-resources.test.ts tests/appointment-resource-booking.test.ts tests/pricing.test.ts tests/finance.test.ts tests/gaps.test.ts tests/hardening.test.ts tests/upload-sanitize.test.ts tests/signup-track.test.ts tests/identity-flow.test.ts tests/face-review.test.ts tests/face-robustness.test.ts tests/face-stage-retry.test.ts tests/tx-retry.test.ts tests/pgdump.test.ts tests/migrate-order.test.ts tests/forms.test.ts tests/workflow-guards.test.ts tests/document-review.test.ts tests/manual-payment.test.ts tests/payment-receipt-ocr-core.test.ts tests/stage57-receipt-ocr.test.mjs tests/appointment-smart.test.ts tests/security-headers.test.ts tests/production-db-config.test.ts tests/db-production-guard.test.mjs tests/production-env.test.mjs tests/backup-restore.test.ts tests/pg-infra.test.mjs tests/family-access.test.ts tests/audit-chain-concurrency.test.ts tests/audit-rechain-guard.test.mjs tests/clamd-health.test.mjs tests/ssrf-core.test.ts tests/upload-security-core.test.ts tests/media-image-core.test.ts tests/totp.test.ts tests/mfa-wiring.test.ts tests/doc-access.test.ts tests/appointment-calendar.test.ts tests/schema-duplicate-fields.test.ts tests/tz-core.test.ts tests/calendar-ui-wiring.test.ts tests/appointment-reschedule-rules.test.ts tests/login-failure.test.ts tests/pwa.test.ts tests/csp-core.test.ts tests/health-core.test.ts tests/upload-ratelimit-wiring.test.ts tests/document-version.test.ts tests/camera-quality.test.ts tests/capped-create.test.ts tests/tailwind-pipeline.test.ts tests/bank-info.test.ts tests/payment-env-example.test.mjs tests/official-form-passport.test.ts tests/official-form-inheritance.test.ts tests/consular-fees.test.ts tests/official-form-stage48.test.ts tests/official-form-pdf-renderer.test.ts tests/backup-stream.test.mjs tests/calendar-integrity-sql.test.mjs tests/db-schema-core.test.mjs tests/lint-config.test.mjs tests/lockfile-bootstrap.test.mjs tests/migration-safety.test.mjs tests/next15-security-upgrade.test.mjs tests/portable-postgres.test.mjs tests/run-bin.test.mjs tests/tariff-read-scope-guard.test.mjs tests/ticket-concurrency-guard.test.mjs tests/family-upload-review-race.test.mjs tests/payment-failure-race-guard.test.mjs tests/payment-invoice-claim-guard.test.mjs tests/payment-gateway-txid-conflict.test.mjs tests/payment-postgres-harness-guard.test.mjs tests/api-route-guards.test.ts tests/user-access-audit-atomic.test.ts tests/audit-atomicity-routes.test.ts tests/payment-audit-atomicity.test.ts tests/engines.test.ts tests/workflow-admin.test.ts tests/rate-tgju.test.ts tests/api-audit-fixes.test.ts tests/eligible-assignees.test.ts tests/workflow-step-validation.test.ts tests/workflow-gates-core.test.ts tests/workflow-dashboard-routes.test.mjs tests/workflow-form-core.test.ts tests/ui-api-wiring.test.ts tests/stage37-legacy-and-seed.test.ts tests/welcome-intro.test.ts tests/http-smoke.test.mjs tests/register-live-stage.test.ts tests/consular-units.test.ts tests/esign-device.test.ts tests/document-review-gate.test.ts tests/archive-issuance.test.ts tests/case-sheet.test.ts tests/special-identity-core.test.ts tests/special-identity-operations.test.ts tests/db-provider.test.mjs tests/sqlite-local-setup.test.mjs tests/my-applications-core.test.ts tests/generic-online-form.test.ts tests/service-docs.test.ts tests/service-docs-gate.test.ts tests/service-catalog-consistency.test.ts tests/case-progress.test.ts tests/face-snapshot-core.test.ts tests/official-forms-generated.test.ts tests/schema-parity-all.test.mjs tests/service-form.test.ts tests/stage58-flow-access.test.mjs tests/passport-paths-core.test.ts tests/witness-rules.test.ts`
+- `db:generate:sqlite`: `node scripts/generate-prisma.mjs --provider=sqlite`
+- `db:generate:pg`: `node scripts/generate-prisma.mjs --provider=postgresql`
+- `db:validate:pg`: `node scripts/db-production.mjs validate`
+- `db:migrate:pg`: `node scripts/db-production.mjs deploy`
+- `readiness`: `node scripts/final-readiness.mjs`
+- `test:infra`: `node --test tests/audit-lock-sql.test.mjs tests/db-production-guard.test.mjs tests/production-env.test.mjs tests/next15-security-upgrade.test.mjs tests/pg-infra.test.mjs tests/lockfile-bootstrap.test.mjs tests/migration-safety.test.mjs tests/portable-postgres.test.mjs tests/backup-stream.test.mjs tests/db-schema-core.test.mjs tests/sqlite-local-setup.test.mjs tests/calendar-integrity-sql.test.mjs tests/run-bin.test.mjs tests/lint-config.test.mjs && tsx --test tests/family-access.test.ts tests/audit-chain-concurrency.test.ts tests/ssrf-core.test.ts tests/upload-security-core.test.ts tests/media-image-core.test.ts && node --test tests/audit-rechain-guard.test.mjs && node --test tests/clamd-health.test.mjs tests/engines-integration-guard.test.mjs`
+- `setup:sqlite`: `node scripts/generate-prisma.mjs --provider=sqlite && node scripts/sqlite-db-push.mjs && npm run db:seed`
+- `test:mobile:app`: `npm --prefix android-app run test:all`
+- `test:mobile:backend`: `tsx --test integration-staging/mobile-auth-backend/tests/mobile-auth.test.ts`
+- `test:core-engines`: `npm --prefix core-engines test`
+- `test:workspace`: `npm test && npm run test:infra && npm run test:deploy && npm run test:mobile:app && npm run test:mobile:backend && npm run test:core-engines`
+
+## Application inventory
+
+- Web files under `app/`: 155
+- API route files (`app/api/**/route.ts`): 123
+- Library files under `lib/`: 172
+- Test files under `tests/`: 141
+- Script files under `scripts/`: 56
+- Android files: 169
+- Core-engine files: 15
+- Integration-staging files: 19
+
+### API route inventory
+
+- `app/api/account/biometric/route.ts`
+- `app/api/account/family/[id]/biometric/route.ts`
+- `app/api/account/family/[id]/documents/[docId]/route.ts`
+- `app/api/account/family/[id]/documents/route.ts`
+- `app/api/account/family/[id]/face/challenge/route.ts`
+- `app/api/account/family/[id]/face/step/route.ts`
+- `app/api/account/family/[id]/face/verify/route.ts`
+- `app/api/account/family/[id]/photo/route.ts`
+- `app/api/account/family/route.ts`
+- `app/api/account/household/route.ts`
+- `app/api/account/identity-docs/[id]/route.ts`
+- `app/api/account/identity-docs/route.ts`
+- `app/api/account/mfa/disable/route.ts`
+- `app/api/account/password/route.ts`
+- `app/api/account/route.ts`
+- `app/api/admin/[res]/route.ts`
+- `app/api/admin/appointment-slots/route.ts`
+- `app/api/admin/appointments/[id]/route.ts`
+- `app/api/admin/appointments/route.ts`
+- `app/api/admin/attendance/route.ts`
+- `app/api/admin/audit-verify/route.ts`
+- `app/api/admin/backup/route.ts`
+- `app/api/admin/biometric-devices/route.ts`
+- `app/api/admin/biometric-evidence/route.ts`
+- `app/api/admin/branches/route.ts`
+- `app/api/admin/doc-access/[id]/route.ts`
+- `app/api/admin/doc-access/[id]/view/route.ts`
+- `app/api/admin/doc-access/route.ts`
+- `app/api/admin/exchange-rate/route.ts`
+- `app/api/admin/face/route.ts`
+- `app/api/admin/family-verification/document/[id]/route.ts`
+- `app/api/admin/family-verification/face-photo/[id]/route.ts`
+- `app/api/admin/family-verification/route.ts`
+- `app/api/admin/finance/case/route.ts`
+- `app/api/admin/finance/reconcile/route.ts`
+- `app/api/admin/history/route.ts`
+- `app/api/admin/holidays/[id]/route.ts`
+- `app/api/admin/holidays/route.ts`
+- `app/api/admin/identity-docs/[id]/route.ts`
+- `app/api/admin/identity-docs/route.ts`
+- `app/api/admin/integrations/exchange/route.ts`
+- `app/api/admin/integrations/route.ts`
+- `app/api/admin/me/route.ts`
+- `app/api/admin/media/route.ts`
+- `app/api/admin/message/route.ts`
+- `app/api/admin/reports/route.ts`
+- `app/api/admin/requests/[id]/assign/route.ts`
+- `app/api/admin/requests/[id]/eligible/route.ts`
+- `app/api/admin/requests/[id]/workflow/route.ts`
+- `app/api/admin/requests/approvals/route.ts`
+- `app/api/admin/requests/archive/route.ts`
+- `app/api/admin/requests/identity-review/route.ts`
+- `app/api/admin/requests/issue/route.ts`
+- `app/api/admin/requests/print/route.ts`
+- `app/api/admin/requests/route.ts`
+- `app/api/admin/rubika/route.ts`
+- `app/api/admin/security/route.ts`
+- `app/api/admin/seo/route.ts`
+- `app/api/admin/sla/extend/route.ts`
+- `app/api/admin/sla/overdue/route.ts`
+- `app/api/admin/staff-activity/route.ts`
+- `app/api/admin/tariffs/route.ts`
+- `app/api/admin/theme/route.ts`
+- `app/api/admin/tickets/[id]/route.ts`
+- `app/api/admin/tickets/route.ts`
+- `app/api/admin/transfers/gov-inquiry/route.ts`
+- `app/api/admin/transfers/route.ts`
+- `app/api/admin/user-access/mfa-reset/route.ts`
+- `app/api/admin/user-access/route.ts`
+- `app/api/admin/workflows/[id]/publish/route.ts`
+- `app/api/admin/workflows/active/route.ts`
+- `app/api/admin/workflows/queue/route.ts`
+- `app/api/admin/workflows/route.ts`
+- `app/api/announcements/route.ts`
+- `app/api/appointments/[id]/route.ts`
+- `app/api/appointments/[id]/slip/route.ts`
+- `app/api/appointments/recommend/route.ts`
+- `app/api/appointments/route.ts`
+- `app/api/appointments/slots/route.ts`
+- `app/api/attendance/route.ts`
+- `app/api/auth/face/challenge/route.ts`
+- `app/api/auth/face/defer/route.ts`
+- `app/api/auth/face/step/route.ts`
+- `app/api/auth/face/verify/route.ts`
+- `app/api/auth/login/route.ts`
+- `app/api/auth/logout/route.ts`
+- `app/api/auth/mfa/enroll/route.ts`
+- `app/api/auth/mfa/verify/route.ts`
+- `app/api/auth/otp/verify/route.ts`
+- `app/api/auth/register/route.ts`
+- `app/api/complaints/route.ts`
+- `app/api/cron/biometric-retention/route.ts`
+- `app/api/cron/exchange-rate/route.ts`
+- `app/api/cron/rubika/route.ts`
+- `app/api/cron/sla-steps/route.ts`
+- `app/api/cron/sla/route.ts`
+- `app/api/device/events/route.ts`
+- `app/api/documents/[id]/route.ts`
+- `app/api/documents/route.ts`
+- `app/api/face/photo/[userId]/route.ts`
+- `app/api/gate/check/route.ts`
+- `app/api/health/route.ts`
+- `app/api/invoices/route.ts`
+- `app/api/media/[id]/route.ts`
+- `app/api/messenger/link/route.ts`
+- `app/api/my/applications/route.ts`
+- `app/api/passport/applications/[id]/route.ts`
+- `app/api/passport/applications/route.ts`
+- `app/api/pay/callback/route.ts`
+- `app/api/pay/manual/route.ts`
+- `app/api/pay/route.ts`
+- `app/api/rate/route.ts`
+- `app/api/requests/form/route.ts`
+- `app/api/requests/official/route.ts`
+- `app/api/requests/progress/route.ts`
+- `app/api/requests/route.ts`
+- `app/api/seo/redirect/route.ts`
+- `app/api/services/route.ts`
+- `app/api/tariffs/route.ts`
+- `app/api/theme/route.ts`
+- `app/api/track/route.ts`
+- `app/api/transfers/route.ts`
+- `app/api/verify/route.ts`
+
+## Prisma schema inventory
+
+### Main schema models
+
+- User
+- Service
+- ConsularRequest
+- PassportFamilyMemberApplication
+- Document
+- RequestEvent
+- Payment
+- Announcement
+- Complaint
+- AuditLog
+- Consulate
+- ApplicantProfile
+- FamilyMember
+- ApplicantIdentityDocument
+- FamilyIdentityDocument
+- ConsulateJurisdiction
+- ConsulateService
+- AppointmentSlot
+- Appointment
+- OTPVerification
+- Notification
+- AssignmentHistory
+- Message
+- Department
+- ExchangeRate
+- ExchangeRateLog
+- ExchangeRateFetchLog
+- RateSetting
+- Tariff
+- Invoice
+- ThemeConfig
+- Media
+- SeoSetting
+- SeoPage
+- Redirect
+- HistoryPeriod
+- HistoryItem
+- MessengerLink
+- MessengerLinkCode
+- BotSetting
+- FaceProfile
+- FaceChallenge
+- BiometricEvidence
+- UsedAudioHash
+- Partner
+- FxRate
+- Transfer
+- TransferEvent
+- RequestApproval
+- Attendance
+- SecurityEvent
+- RateBucket
+- SupportTicket
+- DocumentAccessGrant
+- ConsulateHoliday
+- WorkflowDefinition
+- WorkflowVersion
+- WorkflowStep
+- WorkflowInstance
+- WorkflowAction
+- RequestAssignment
+- SlaEvent
+- SlaExtension
+- GovExchange
+- BiometricDevice
+- ArchiveRecord
+- IssuanceRecord
+
+### Prisma schema files
+
+- `prisma/schema.postgres.prisma`
+- `prisma/schema.prisma`
+- `prisma/schema.sqlite-source.prisma`
+
+## Android / Expo inventory
+
+- `android-app/app.json`
+- `android-app/app/(tabs)/_layout.tsx`
+- `android-app/app/(tabs)/appointments.tsx`
+- `android-app/app/(tabs)/cases.tsx`
+- `android-app/app/(tabs)/home.tsx`
+- `android-app/app/(tabs)/messages.tsx`
+- `android-app/app/(tabs)/payments.tsx`
+- `android-app/app/(tabs)/profile.tsx`
+- `android-app/app/(tabs)/services.tsx`
+- `android-app/app/_layout.tsx`
+- `android-app/app/index.tsx`
+- `android-app/app/login.tsx`
+- `android-app/app/upload-document.tsx`
+- `android-app/eas.json`
+- `android-app/expo-env.d.ts`
+- `android-app/package-lock.json`
+- `android-app/package.json`
+- `android-app/src/lib/api/account.ts`
+- `android-app/src/lib/api/apiErrorHandling.d.ts`
+- `android-app/src/lib/api/apiPathGuard.d.ts`
+- `android-app/src/lib/api/applications.ts`
+- `android-app/src/lib/api/appointmentContract.d.ts`
+- `android-app/src/lib/api/appointments.ts`
+- `android-app/src/lib/api/caseProgressContract.d.ts`
+- `android-app/src/lib/api/cases.ts`
+- `android-app/src/lib/api/client.ts`
+- `android-app/src/lib/api/contracts.ts`
+- `android-app/src/lib/api/documents.ts`
+- `android-app/src/lib/api/errorModel.d.ts`
+- `android-app/src/lib/api/origin.ts`
+- `android-app/src/lib/api/payments.ts`
+- `android-app/src/lib/api/serviceCatalog.ts`
+- `android-app/src/lib/api/serviceDiscovery.d.ts`
+- `android-app/src/lib/api/serviceFormSchema.d.ts`
+- `android-app/src/lib/auth/authFlow.d.ts`
+- `android-app/src/lib/auth/deviceId.ts`
+- `android-app/src/lib/auth/deviceIdContract.d.ts`
+- `android-app/src/lib/auth/localBiometric.ts`
+- `android-app/src/lib/auth/mobileAuth.ts`
+- `android-app/src/lib/auth/tokenStore.ts`
+- `android-app/src/lib/i18n/LanguageProvider.tsx`
+- `android-app/src/lib/i18n/translations.ts`
+- `android-app/src/lib/security/lockPolicy.d.ts`
+- `android-app/src/lib/security/sensitiveScreen.ts`
+- `android-app/src/lib/security/serviceFormDraftStorage.ts`
+- `android-app/src/lib/security/serviceFormValidation.ts`
+- `android-app/src/lib/security/validation.ts`
+- `android-app/src/lib/state/cache.ts`
+- `android-app/src/lib/state/queries.ts`
+- `android-app/src/lib/state/queryCache.d.ts`
+- `android-app/src/lib/state/useResource.ts`
+- `android-app/src/ui/ACMSButton.tsx`
+- `android-app/src/ui/ACMSCard.tsx`
+- `android-app/src/ui/AppLockGate.tsx`
+- `android-app/src/ui/ApplicationRow.tsx`
+- `android-app/src/ui/EmptyState.tsx`
+- `android-app/src/ui/ErrorState.tsx`
+- `android-app/src/ui/Screen.tsx`
+- `android-app/src/ui/Skeleton.tsx`
+- `android-app/src/ui/StatusBadge.tsx`
+- `android-app/src/ui/Stepper.tsx`
+- `android-app/src/ui/theme.ts`
+- `android-app/tests/android-build-config.test.cjs`
+- `android-app/tests/android-build-readiness.test.cjs`
+- `android-app/tests/android-config.test.cjs`
+- `android-app/tests/android-environment-report.test.cjs`
+- `android-app/tests/android-toolchain-probe.test.cjs`
+- `android-app/tests/api-error-handling.test.cjs`
+- `android-app/tests/api-path-guard.test.cjs`
+- `android-app/tests/applications-contract.test.cjs`
+- `android-app/tests/appointment-contract.test.cjs`
+- `android-app/tests/architecture-guard.test.cjs`
+- `android-app/tests/auth-flow.test.cjs`
+- `android-app/tests/case-progress-contract.test.cjs`
+- `android-app/tests/device-id-contract.test.cjs`
+- `android-app/tests/document-checklist-policy.test.cjs`
+- `android-app/tests/document-contract.test.cjs`
+- `android-app/tests/document-upload-policy.test.cjs`
+- `android-app/tests/error-model.test.cjs`
+- `android-app/tests/lock-policy.test.cjs`
+- `android-app/tests/mobile-auth-blocker.test.cjs`
+- `android-app/tests/mobile-auth-contract-doc.test.cjs`
+- `android-app/tests/payment-contract.test.cjs`
+- `android-app/tests/query-cache.test.cjs`
+- `android-app/tests/request-policy.test.cjs`
+- `android-app/tests/service-discovery.test.cjs`
+- `android-app/tests/service-form-schema.test.cjs`
+- `android-app/tests/service-form-validation.test.cjs`
+- `android-app/tests/token-contract.test.cjs`
+- `android-app/tsconfig.json`
+
+## Core engines
+
+- `core-engines/package.json`
+- `core-engines/src/dates.mjs`
+- `core-engines/src/delivery.mjs`
+- `core-engines/src/identity.mjs`
+- `core-engines/src/index.mjs`
+- `core-engines/src/invoice.mjs`
+- `core-engines/src/names.mjs`
+- `core-engines/src/otp.mjs`
+- `core-engines/src/rules.mjs`
+- `core-engines/src/sla.mjs`
+- `core-engines/src/workflow.mjs`
+- `core-engines/tests/engines.test.mjs`
+- `core-engines/tests/invoice.test.mjs`
+- `core-engines/tests/otp.test.mjs`
+- `core-engines/tests/sla-delivery.test.mjs`
+
+## Integration staging
+
+- `integration-staging/identity-upload-patch/INTEGRATION.md`
+- `integration-staging/identity-upload-patch/lib/identity-upload-guard.ts`
+- `integration-staging/identity-upload-patch/tests/identity-upload-guard.test.ts`
+- `integration-staging/mobile-auth-backend/DESIGN.md`
+- `integration-staging/mobile-auth-backend/app/api/mobile/auth/login/route.ts`
+- `integration-staging/mobile-auth-backend/app/api/mobile/auth/logout/route.ts`
+- `integration-staging/mobile-auth-backend/app/api/mobile/auth/mfa/verify/route.ts`
+- `integration-staging/mobile-auth-backend/app/api/mobile/auth/refresh/route.ts`
+- `integration-staging/mobile-auth-backend/app/api/mobile/health/route.ts`
+- `integration-staging/mobile-auth-backend/lib/mobile/deps.ts`
+- `integration-staging/mobile-auth-backend/lib/mobile/login-core.ts`
+- `integration-staging/mobile-auth-backend/lib/mobile/prisma-store.ts`
+- `integration-staging/mobile-auth-backend/lib/mobile/route-helper.ts`
+- `integration-staging/mobile-auth-backend/lib/mobile/session-bridge.md`
+- `integration-staging/mobile-auth-backend/lib/mobile/session-core.ts`
+- `integration-staging/mobile-auth-backend/prisma/migrations/20261129_mobile_auth/down.sql`
+- `integration-staging/mobile-auth-backend/prisma/migrations/20261129_mobile_auth/migration.sql`
+- `integration-staging/mobile-auth-backend/prisma/mobile-auth.prisma`
+- `integration-staging/mobile-auth-backend/tests/mobile-auth.test.ts`
+
+## Test inventory
+
+- `tests/api-audit-fixes.test.ts`
+- `tests/api-route-guards.test.ts`
+- `tests/appointment-calendar.test.ts`
+- `tests/appointment-reschedule-rules.test.ts`
+- `tests/appointment-resource-booking.test.ts`
+- `tests/appointment-resources.test.ts`
+- `tests/appointment-smart.test.ts`
+- `tests/archive-issuance.test.ts`
+- `tests/audit-atomicity-routes.test.ts`
+- `tests/audit-chain-concurrency.test.ts`
+- `tests/audit-lock-sql.test.mjs`
+- `tests/audit-rechain-guard.test.mjs`
+- `tests/backup-restore.test.ts`
+- `tests/backup-stream.test.mjs`
+- `tests/bank-info.test.ts`
+- `tests/biometric.test.ts`
+- `tests/calendar-integrity-sql.test.mjs`
+- `tests/calendar-ui-wiring.test.ts`
+- `tests/camera-quality.test.ts`
+- `tests/capped-create.test.ts`
+- `tests/capture.test.ts`
+- `tests/case-progress.test.ts`
+- `tests/case-sheet.test.ts`
+- `tests/clamd-health.test.mjs`
+- `tests/cloudflare-tunnel-deploy.test.mjs`
+- `tests/consular-fees.test.ts`
+- `tests/consular-units.test.ts`
+- `tests/core.test.ts`
+- `tests/csp-core.test.ts`
+- `tests/db-production-guard.test.mjs`
+- `tests/db-provider.test.mjs`
+- `tests/db-schema-core.test.mjs`
+- `tests/doc-access.test.ts`
+- `tests/document-review-gate.test.ts`
+- `tests/document-review.test.ts`
+- `tests/document-version.test.ts`
+- `tests/eligible-assignees.test.ts`
+- `tests/engines-integration-guard.test.mjs`
+- `tests/engines-postgres.integration.test.ts`
+- `tests/engines.test.ts`
+- `tests/esign-device.test.ts`
+- `tests/face-review.test.ts`
+- `tests/face-robustness.test.ts`
+- `tests/face-snapshot-core.test.ts`
+- `tests/face-stage-retry.test.ts`
+- `tests/face.test.ts`
+- `tests/family-access.test.ts`
+- `tests/family-upload-review-race.test.mjs`
+- `tests/finance.test.ts`
+- `tests/forms.test.ts`
+- `tests/gaps.test.ts`
+- `tests/generic-online-form.test.ts`
+- `tests/gov-exchange.test.ts`
+- `tests/gov-integration.test.ts`
+- `tests/hardening.test.ts`
+- `tests/health-core.test.ts`
+- `tests/helpers/face-sim.ts`
+- `tests/http-smoke.test.mjs`
+- `tests/i18n.test.ts`
+- `tests/identity-flow.test.ts`
+- `tests/initial-admin.test.mjs`
+- `tests/lint-config.test.mjs`
+- `tests/lockfile-bootstrap.test.mjs`
+- `tests/login-failure.test.ts`
+- `tests/manual-payment.test.ts`
+- `tests/media-image-core.test.ts`
+- `tests/messenger.test.ts`
+- `tests/mfa-wiring.test.ts`
+- `tests/migrate-order.test.ts`
+- `tests/migration-safety.test.mjs`
+- `tests/my-applications-core.test.ts`
+- `tests/next15-security-upgrade.test.mjs`
+- `tests/official-form-inheritance.test.ts`
+- `tests/official-form-passport.test.ts`
+- `tests/official-form-pdf-renderer.test.ts`
+- `tests/official-form-stage48.test.ts`
+- `tests/official-forms-generated.test.ts`
+- `tests/passport-paths-core.test.ts`
+- `tests/payment-audit-atomicity.test.ts`
+- `tests/payment-env-example.test.mjs`
+- `tests/payment-failure-race-guard.test.mjs`
+- `tests/payment-gateway-txid-conflict.test.mjs`
+- `tests/payment-invoice-claim-guard.test.mjs`
+- `tests/payment-postgres-harness-guard.test.mjs`
+- `tests/payment-postgres.integration.test.ts`
+- `tests/payment-receipt-ocr-core.test.ts`
+- `tests/payment.test.ts`
+- `tests/pg-infra.test.mjs`
+- `tests/pgdump.test.ts`
+- `tests/portable-postgres.test.mjs`
+- `tests/portal.test.ts`
+- `tests/pricing.test.ts`
+- `tests/production-db-config.test.ts`
+- `tests/production-env.test.mjs`
+- `tests/pwa.test.ts`
+- `tests/rate-tgju.test.ts`
+- `tests/rbac.test.ts`
+- `tests/register-live-stage.test.ts`
+- `tests/routing.test.ts`
+- `tests/run-bin.test.mjs`
+- `tests/schema-duplicate-fields.test.ts`
+- `tests/schema-parity-all.test.mjs`
+- `tests/security-headers.test.ts`
+- `tests/security.test.ts`
+- `tests/service-catalog-consistency.test.ts`
+- `tests/service-docs-gate.test.ts`
+- `tests/service-docs.test.ts`
+- `tests/service-form.test.ts`
+- `tests/signup-track.test.ts`
+- `tests/special-identity-core.test.ts`
+- `tests/special-identity-operations.test.ts`
+- `tests/sqlite-local-setup.test.mjs`
+- `tests/ssrf-core.test.ts`
+- `tests/stage37-legacy-and-seed.test.ts`
+- `tests/stage38-billing.test.ts`
+- `tests/stage38-finance-gate.test.ts`
+- `tests/stage56-rial-invoice.test.mjs`
+- `tests/stage57-receipt-ocr.test.mjs`
+- `tests/stage58-flow-access.test.mjs`
+- `tests/tailwind-pipeline.test.ts`
+- `tests/tariff-read-scope-guard.test.mjs`
+- `tests/ticket-concurrency-guard.test.mjs`
+- `tests/totp.test.ts`
+- `tests/transfer-bank-gov.test.ts`
+- `tests/transfer.test.ts`
+- `tests/tx-retry.test.ts`
+- `tests/tz-core.test.ts`
+- `tests/ui-api-wiring.test.ts`
+- `tests/upload-ratelimit-wiring.test.ts`
+- `tests/upload-sanitize.test.ts`
+- `tests/upload-security-core.test.ts`
+- `tests/user-access-audit-atomic.test.ts`
+- `tests/welcome-intro.test.ts`
+- `tests/witness-rules.test.ts`
+- `tests/workflow-admin.test.ts`
+- `tests/workflow-dashboard-routes.test.mjs`
+- `tests/workflow-form-core.test.ts`
+- `tests/workflow-gates-core.test.ts`
+- `tests/workflow-guards.test.ts`
+- `tests/workflow-step-validation.test.ts`
+- `tests/workflow.test.ts`
+
+## Limitations of this map
+
+- Inventory is file-based and does not prove that features are operational.
+- Dependencies are not installed in this extracted workspace.
+- No Git metadata is available for reliable pre-existing diff attribution.
+- Runtime database, production build, and Android SDK/EAS verification remain blocked pending dependencies and infrastructure.

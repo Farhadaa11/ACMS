@@ -1,0 +1,54 @@
+# Development-only stack: one container, SQLite, demo data. Published on localhost only.
+# Run:   docker compose -f compose.dev.yaml up --build
+# Open:  http://localhost:3000     (login /login : admin / Demo@12345)
+# Stop:  docker compose -f compose.dev.yaml down        (data kept)
+# Reset: docker compose -f compose.dev.yaml down -v     (deletes the dev database)
+name: acms-dev
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: acms-dev:local
+    container_name: acms-dev
+    init: true
+    environment:
+      NODE_ENV: development
+      ACMS_ENVIRONMENT: development
+      ACMS_DB_PROVIDER: sqlite
+      DATABASE_URL: file:/data/dev.db
+      APP_URL: http://localhost:3000
+      DEMO_MODE: "true"
+      NEXT_PUBLIC_DEMO_MODE: "true"
+      PAYMENT_MODE: manual
+      # حساب نمونهٔ آزمایشی (فقط dev)؛ بدون آن، کادر «واریز بانکی و بارگذاری فیش» غیرفعال می‌ماند.
+      BANK_CARD_NUMBER: "6037997700000004"
+      BANK_IBAN: IR120170000000000000000001
+      BANK_ACCOUNT_HOLDER: "سفارت افغانستان"
+      REQUIRE_AV: "0"
+      MESSENGER_SCHEDULER: "off"
+      OTP_LOGIN_MODE: "off"
+      EMAIL_OTP_ENABLED: "false"
+      MFA_STAFF_MODE: "off"
+      # Fixed, DEV-ONLY secrets (this stack must never be exposed or used with real data).
+      AUTH_SECRET: dev-only-auth-secret-0123456789-abcdefghij
+      SESSION_SECRET: dev-only-session-secret-0123456789-abcdefghij
+      DOC_ENC_KEY: dev-only-document-key-0123456789-abcdefghij
+      ID_ENC_KEY: dev-only-identity-encryption-0123456789-abcd
+      ID_HASH_KEY: dev-only-identity-hash-key-9876543210-abcdef
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - acms_dev_data:/data
+      - acms_dev_storage:/app/storage
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+volumes:
+  acms_dev_data:
+  acms_dev_storage:

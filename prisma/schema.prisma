@@ -1,0 +1,1202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id String @id @default(cuid())
+  username String @unique
+  passwordHash String
+  fullName String
+  role String @default("CITIZEN")
+  active Boolean @default(true)
+  failedLogins Int @default(0)
+  lockedUntil DateTime?
+  lastLoginAt DateTime?
+  phone String?
+  email String? @unique
+  emailVerifiedAt DateTime?
+  departmentId String?
+  employeeNo String?
+  jobTitle String?
+  consulateId String?
+  consulate Consulate? @relation(fields:[consulateId], references:[id])
+  preferredLanguage String @default("fa")
+  permissions String @default("")
+  sessionVersion Int @default(0) // با تغییر/بازنشانی رمز زیاد می‌شود و نشست‌های قدیمی را باطل می‌کند
+  faceReviewStatus String? // null | PENDING | APPROVED | REJECTED: ورود شهروند بدون تأیید قطعی چهره؛ تا تأیید کارمند پرونده‌ها «مشکوک/در حال بررسی» است
+  faceReviewAt DateTime?
+  faceReviewReason String?
+  mustChangePassword Boolean @default(false) // رمز موقت (ایجاد/بازنشانی توسط مدیر): تا تغییر رمز هیچ API مدیریتی کار نمی‌کند
+  tempPasswordExpiresAt DateTime? // انقضای رمز موقت؛ پس از آن ورود رد می‌شود تا بازنشانی مجدد
+  mfaSecret String? // راز TOTP رمزشده (AES-256-GCM، field-crypto)؛ تا زمانی که mfaEnabledAt خالی است «در انتظار تأیید» است
+  mfaEnabledAt DateTime? // زمان تأیید اولین کد؛ با مقدار داشتن، ورود کد دوم را اجباری می‌کند
+  mfaLastStep Int? // گام زمانی آخرین کد پذیرفته‌شده؛ جلوی استفادهٔ دوبارهٔ همان کد (replay) را می‌گیرد
+  maxActiveCases Int @default(25) // ظرفیت هم‌زمان پرونده‌های باز برای تخصیص
+  skills String @default("") // فهرست تخصص‌ها با ویرگول
+  mfaRecovery String @default("[]") // JSON آرایهٔ HMAC کدهای بازیابی یک‌بارمصرف (متن خام ذخیره نمی‌شود)
+  applicantProfile ApplicantProfile?
+  familyMembers FamilyMember[]
+  faceProfile FaceProfile?
+  identityDocuments ApplicantIdentityDocument[]
+  appointments Appointment[]
+  createdAt DateTime @default(now())
+  requests ConsularRequest[]
+  auditLogs AuditLog[]
+  @@index([consulateId])
+  @@index([departmentId])
+  mobileDevices MobileDevice[]
+  mobileSessions MobileSession[]
+  mobileMfaChallenges MobileMfaChallenge[]
+}
+model Service {
+  id String @id @default(cuid())
+  code String @unique
+  title String
+  description String
+  fee Int @default(0)
+  estimatedDays Int @default(7)
+  active Boolean @default(true)
+  requirements String @default("")
+  departmentId String?
+  formSchema String @default("[]")
+  audience String @default("") // AFGHAN | NON_AFGHAN؛ خالی = قاعدهٔ قدیمی (کد VISA ← غیرافغان). scripts/backfill-audience.ts
+  createdAt DateTime @default(now())
+  requests ConsularRequest[]
+  consulateServices ConsulateService[]
+}
+model ConsularRequest {
+  id String @id @default(cuid())
+  trackingCode String @unique
+  applicantName String
+  phone String
+  nationalId String?
+  notes String?
+  status String @default("SUBMITTED")
+  paymentStatus String @default("UNPAID")
+  paymentReference String?
+  serviceId String
+  userId String?
+  assignedOffice String @default("تهران")
+  consulateId String?
+  formData String @default("{}")
+  identityReview String @default("NONE") // NONE | PENDING | APPROVED | REJECTED (تأیید هویت دستی توسط کارمند)
+  identityReviewBy String?
+  identityReviewAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  service Service @relation(fields:[serviceId], references:[id])
+  user User? @relation(fields:[userId], references:[id])
+  documents Document[]
+  slaAlertedAt DateTime? // زمان ثبت هشدار نقض SLA (یک‌بار)
+  events RequestEvent[]
+  payments Payment[]
+  invoices Invoice[]
+  approvals RequestApproval[]
+  assignments RequestAssignment[]
+  archive ArchiveRecord?
+  issuance IssuanceRecord?
+  passportMembers PassportFamilyMemberApplication[]
+  @@index([trackingCode, status])
+  @@index([createdAt])
+  @@index([serviceId, status, createdAt])
+  @@index([consulateId, status, createdAt])
+  @@index([paymentStatus, updatedAt])
+  @@index([userId, createdAt])
+}
+model PassportFamilyMemberApplication {
+  id String @id @default(cuid())
+  requestId String
+  fullName String
+  relationship String
+  fatherName String?
+  grandfatherName String?
+  dateOfBirth String?
+  residenceDocumentType String?
+  residenceDocumentNumber String?
+  residenceValidUntil String?
+  status String @default("DRAFT") // member-level workflow; one member must not block siblings
+  reviewNote String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
+  @@index([requestId, status])
+}
+
+model Document {
+  id String @id @default(cuid())
+  requestId String
+  originalName String
+  storedName String
+  mimeType String
+  size Int
+  category String @default("OTHER")
+  version Int @default(1)
+  status String @default("PENDING")
+  reviewNote String?
+  uploadedById String?
+  sha256 String?
+  scan String @default("NOT_SCANNED")
+  createdAt DateTime @default(now())
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
+  accessGrants DocumentAccessGrant[]
+  @@index([requestId])
+}
+model RequestEvent {
+  id String @id @default(cuid())
+  requestId String
+  status String
+  fromStatus String?
+  consulateId String?
+  message String
+  actor String
+  createdAt DateTime @default(now())
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
+  @@index([requestId, createdAt])
+}
+model Payment {
+  id String @id @default(cuid())
+  requestId String
+  amount Int
+  reference String @unique
+  status String @default("PENDING")
+  method String @default("DEMO")
+  approvedBy String?
+  invoiceId String?
+  currency String @default("IRT")
+  gateway String?            // نام درگاه (null = رسید دستی/نمایشی)
+  gatewayRef String? @unique // شناسه‌ی تراکنش نزد درگاه در لحظه‌ی ایجاد
+  gatewayTxId String? @unique // شناسه‌ی نهایی تراکنش پس از استعلام؛ یکتا برای جلوگیری از پرداخت تکراری
+  failureCode String?
+  verifiedAt DateTime?
+  rejectReason String?
+  receiptDocumentId String?
+  bankPaidAt DateTime?
+  bankTraceNumber String? @unique
+  receiptOcrStatus String? // EXTRACTED | MANUAL_REQUIRED | ERROR
+  receiptDateMatch Boolean?
+  receiptAmountMatch Boolean?
+  receiptTraceMatch Boolean?
+  receiptBankMatch Boolean?
+  receiptOcrData String?
+  createdAt DateTime @default(now())
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
+  invoice Invoice? @relation(fields:[invoiceId], references:[id], onDelete:Restrict) // سند مالی با حذف فاکتور پاک نشود
+  @@index([requestId, status])
+  @@index([invoiceId])
+}
+model Announcement {
+  id String @id @default(cuid())
+  title String
+  body String
+  published Boolean @default(true)
+  createdAt DateTime @default(now())
+}
+model Complaint {
+  id String @id @default(cuid())
+  trackingCode String @unique
+  subject String
+  message String
+  status String @default("RECEIVED")
+  createdAt DateTime @default(now())
+}
+model AuditLog {
+  id String @id @default(cuid())
+  userId String?
+  action String
+  target String?
+  ipAddress String?
+  detail String?
+  createdAt DateTime @default(now())
+  prevHash String? // زنجیرهٔ هش (lib/audit-chain.ts)؛ ردیف‌های قدیمی null هستند
+  hash String?
+  user User? @relation(fields:[userId], references:[id])
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model Consulate {
+  id String @id @default(cuid())
+  name String @unique
+  code String? @unique // کد کوتاه یکتا مثل MHD (اختیاری برای سازگاری با دادهٔ قدیمی)
+  type String @default("CONSULATE") // EMBASSY | CONSULATE | REPRESENTATION
+  namePs String?
+  nameEn String?
+  parentId String? // سلسله‌مراتب: کنسولگری‌ها زیر سفارت
+  parent Consulate? @relation("ConsulateTree", fields:[parentId], references:[id])
+  children Consulate[] @relation("ConsulateTree")
+  holidayEntries ConsulateHoliday[] // رابطهٔ تقویم تعطیلات؛ نام holidays با ستون قدیمی JSON (String) تداخل داشت
+  country String @default("افغانستان")
+  city String
+  timeZone String @default("Asia/Tehran") // منطقهٔ زمانی IANA مرکز؛ مبنای تعطیلات و بازه‌های نوبت
+  address String @default("")
+  latitude Float?
+  longitude Float?
+  email String?
+  phone String?
+  workingHours String @default("{}")
+  holidays String @default("[]")
+  dailyCapacity Int @default(0)
+  active Boolean @default(true)
+  users User[]
+  jurisdictions ConsulateJurisdiction[]
+  services ConsulateService[]
+  slots AppointmentSlot[]
+  appointments Appointment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([parentId])
+}
+
+model ApplicantProfile {
+  id String @id @default(cuid())
+  userId String @unique
+  fatherName String?
+  nationality String?
+  residenceCountry String?
+  residenceCity String?
+  address String?
+  postalCode String?
+  dateOfBirth DateTime?
+  gender String?
+  identityDocumentType String?
+  identityDocumentNumber String? // رمزشده با AES-GCM (enc:v1:…)؛ ردیف‌های قدیمی تا scripts/encrypt-identity.ts متن آشکارند
+  identityDocumentHash String?   // blind index (HMAC) برای تشخیص تکراری
+  householdType String? // SOLO | FAMILY; انتخاب اولیهٔ شهروند
+  passportNumber String?
+  photoDocumentId String?
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([identityDocumentHash])
+}
+
+
+model FamilyMember {
+  id String @id @default(cuid())
+  guardianId String
+  fullName String
+  fatherName String?
+  relationship String
+  dateOfBirth String?
+  gender String?
+  identityDocumentType String
+  identityDocumentNumber String // رمزشده (enc:v1:…)
+  identityDocumentHash String?
+  phone String?
+  faceStatus String @default("NOT_STARTED") // NOT_STARTED | PENDING | MATCHED | MANUAL_REVIEW | REJECTED
+  documentStatus String @default("PENDING")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  photoStoredName String?
+  photoMime String?
+  photoSha256 String?
+  descriptorEnc String?
+  biometricConsentAt DateTime?
+  faceMatchDistance Float?
+  faceVerifiedAt DateTime?
+  faceReviewNote String?
+  identityDocuments FamilyIdentityDocument[]
+  guardian User @relation(fields:[guardianId], references:[id], onDelete:Cascade)
+  @@index([guardianId, createdAt])
+  @@index([identityDocumentType, identityDocumentNumber])
+  @@index([identityDocumentHash])
+}
+
+// مدارک هویتی خود شهروند (افغان یا غیرافغان)؛ نوع مجاز طبق تابعیت ذخیره‌شده در سرور (lib/required-docs-core.ts).
+model ApplicantIdentityDocument {
+  id String @id @default(cuid())
+  userId String
+  documentType String // TAZKIRA | PASSPORT | AMAYESH | IRAN_NATIONAL_ID
+  side String @default("FRONT") // FRONT | BACK | VISA_PAGE
+  originalName String
+  storedName String
+  mimeType String
+  size Int
+  sha256 String
+  scan String @default("NOT_SCANNED")
+  reviewStatus String @default("PENDING") // PENDING | APPROVED | REJECTED | NEEDS_CORRECTION
+  reviewNote String?
+  extractedData String @default("{}")
+  ocrStatus String @default("MANUAL_REQUIRED")
+  uploadedAt DateTime @default(now())
+  reviewedAt DateTime?
+  reviewedById String?
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId, documentType, side])
+  @@index([reviewStatus, uploadedAt])
+}
+
+model FamilyIdentityDocument {
+  id String @id @default(cuid())
+  familyMemberId String
+  documentType String // TAZKIRA | PASSPORT | ASYLUM_CARD | IRAN_NATIONAL_ID
+  side String @default("FRONT") // FRONT | BACK | VISA_PAGE
+  originalName String
+  storedName String
+  mimeType String
+  size Int
+  sha256 String
+  scan String @default("NOT_SCANNED")
+  reviewStatus String @default("PENDING") // PENDING | APPROVED | REJECTED | NEEDS_CORRECTION
+  reviewNote String?
+  extractedData String @default("{}") // OCR result; only trusted after human review
+  ocrStatus String @default("MANUAL_REQUIRED") // EXTRACTED | UNAVAILABLE | MANUAL_REQUIRED | ERROR
+  numberMatch Boolean?
+  nameMatch Boolean?
+  fatherNameMatch Boolean?
+  birthDateMatch Boolean?
+  uploadedAt DateTime @default(now())
+  reviewedAt DateTime?
+  reviewedById String?
+  member FamilyMember @relation(fields:[familyMemberId], references:[id], onDelete:Cascade)
+  @@index([familyMemberId, documentType, side])
+  @@index([reviewStatus, uploadedAt])
+}
+
+model ConsulateJurisdiction {
+  id String @id @default(cuid())
+  consulateId String
+  countryCode String
+  region String?
+  priority Int @default(100)
+  active Boolean @default(true)
+  consulate Consulate @relation(fields:[consulateId], references:[id], onDelete:Cascade)
+  @@index([countryCode, region, active, priority])
+  @@index([consulateId])
+}
+
+model ConsulateService {
+  id String @id @default(cuid())
+  consulateId String
+  serviceId String
+  active Boolean @default(true)
+  dailyCapacity Int?
+  durationMinutes Int @default(30)
+  consulate Consulate @relation(fields:[consulateId], references:[id], onDelete:Cascade)
+  service Service @relation(fields:[serviceId], references:[id], onDelete:Cascade)
+  @@unique([consulateId, serviceId])
+  @@index([serviceId, active])
+}
+
+model AppointmentSlot {
+  id String @id @default(cuid())
+  consulateId String
+  serviceId String?
+  employeeId String?
+  deviceId String? // دستگاه بیومتریک وابسته (اختیاری)
+  startsAt DateTime
+  endsAt DateTime
+  capacity Int @default(1)
+  active Boolean @default(true)
+  consulate Consulate @relation(fields:[consulateId], references:[id], onDelete:Cascade)
+  appointments Appointment[]
+  @@index([consulateId, startsAt, active])
+  @@index([serviceId, startsAt])
+  @@index([deviceId, startsAt])
+  @@index([employeeId, startsAt])
+}
+
+model Appointment {
+  id String @id @default(cuid())
+  reference String @unique
+  userId String
+  consulateId String
+  requestId String?
+  slotId String
+  startsAt DateTime
+  endsAt DateTime
+  status String @default("BOOKED") // BOOKED | CANCELLED | ATTENDED | NO_SHOW
+  cancellationReason String?
+  outcomeById String? // کارمندی که حضور/عدم مراجعه را ثبت کرده
+  outcomeAt DateTime?
+  outcomeNote String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId], references:[id])
+  consulate Consulate @relation(fields:[consulateId], references:[id])
+  slot AppointmentSlot @relation(fields:[slotId], references:[id])
+  @@index([consulateId, startsAt, status])
+  @@index([userId, status])
+  @@index([slotId, status])
+  @@index([requestId])
+}
+
+model OTPVerification {
+  id String @id @default(cuid())
+  userId String?   // چالش ورود دومرحله‌ای: کاربری که رمزش درست بوده
+  channel String?  // RUBIKA | BALE | SMS | EMAIL
+  ipAddress String?
+  phoneHash String @default("")
+  codeHash String
+  purpose String @default("LOGIN")
+  expiresAt DateTime
+  consumedAt DateTime?
+  attempts Int @default(0)
+  createdAt DateTime @default(now())
+  @@index([phoneHash, purpose, expiresAt])
+  @@index([userId, purpose, createdAt])
+}
+
+model Notification {
+  id String @id @default(cuid())
+  userId String?
+  phone String?
+  channel String @default("IN_APP")
+  language String @default("fa")
+  templateKey String
+  payload String @default("{}")
+  status String @default("QUEUED")
+  providerMessageId String?
+  errorCode String?
+  sentAt DateTime?
+  requestId String?
+  dedupeKey String? @unique // جلوگیری از ارسال تکراری یک رویداد
+  attempts Int @default(0)
+  nextAttemptAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, status, createdAt])
+  @@index([status, nextAttemptAt])
+  @@index([status, createdAt])
+}
+
+model AssignmentHistory {
+  id String @id @default(cuid())
+  userId String
+  fromConsulateId String?
+  toConsulateId String
+  reason String
+  assignedById String?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+}
+
+model Message {
+  id String @id @default(cuid())
+  userId String
+  requestId String?
+  body String
+  createdAt DateTime @default(now())
+}
+
+model Department {
+  id String @id @default(cuid())
+  code String @unique
+  title String
+  titlePs String?
+  titleEn String?
+  createdAt DateTime @default(now())
+}
+
+
+// ======================= ACMS Enterprise 2.0 (افزودنی) =======================
+// مبالغ دلاری = سنت (Int)؛ فاکتورهای قدیمی IRT به تومان و فاکتورهای جدید IRR به ریال ذخیره می‌شوند؛ نرخ ارز همچنان تومان/دلار است.
+
+model ExchangeRate {
+  id String @id @default(cuid())
+  baseCurrency String @default("USD")
+  targetCurrency String @default("IRT")
+  rate Int
+  source String
+  fetchedAt DateTime
+  status String @default("VALID") // VALID | SUSPICIOUS | MANUAL | SUPERSEDED
+  isManual Boolean @default(false)
+  reason String?
+  expiresAt DateTime?
+  createdBy String?
+  createdAt DateTime @default(now())
+  @@index([status, fetchedAt])
+  @@index([isManual, fetchedAt])
+}
+model ExchangeRateLog {
+  id String @id @default(cuid())
+  exchangeRateId String?
+  previousRate Int?
+  newRate Int
+  source String
+  changedAt DateTime @default(now())
+  changedBy String?
+  note String?
+}
+model ExchangeRateFetchLog {
+  id String @id @default(cuid())
+  ok Boolean
+  message String
+  httpStatus Int?
+  durationMs Int?
+  trigger String @default("SCHEDULER") // SCHEDULER | MANUAL | CRON
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+model RateSetting {
+  id String @id @default("default")
+  autoFetch Boolean @default(true)
+  staleAfterMinutes Int @default(30)
+  maxAgeMinutes Int @default(1440)
+  maxJumpPercent Int @default(20)
+  roundingUnit Int @default(1)
+  invoiceValidHours Int @default(24)
+  lastAttemptAt DateTime?
+  lastSuccessAt DateTime?
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+model Tariff {
+  id String @id @default(cuid())
+  serviceId String
+  consulateId String?
+  priceUsdCents Int
+  startsAt DateTime @default(now())
+  endsAt DateTime?
+  reason String
+  previousId String?
+  createdBy String?
+  createdAt DateTime @default(now())
+  @@index([serviceId, consulateId, startsAt])
+  @@index([consulateId])
+}
+model Invoice {
+  id String @id @default(cuid())
+  number String @unique
+  requestId String
+  tariffId String?
+  originalAmount Int          // سنت دلار (قیمت تعرفه)
+  originalCurrency String @default("USD")
+  discountAmount Int @default(0) // سنت دلار
+  discountReason String?
+  discountBy String?
+  exchangeRate Int            // تومان/دلار در لحظه‌ی صدور
+  exchangeRateId String?
+  exchangeRateSource String
+  exchangeRateIsManual Boolean @default(false)
+  roundingUnit Int @default(1)
+  convertedAmount Int         // مبلغ نهایی: IRT قدیمی=تومان؛ IRR جدید=ریال (محاسبه‌ی سمت سرور)
+  lineItems String @default("[]") // ریز اقلام فاکتور، مقادیر ثابت‌شده هنگام صدور
+  convertedCurrency String @default("IRT")
+  status String @default("ISSUED") // ISSUED | PENDING_APPROVAL | PAID | VOID
+  issuedAt DateTime @default(now())
+  validUntil DateTime
+  issuedById String?
+  voidedAt DateTime?
+  voidReason String?
+  request ConsularRequest @relation(fields:[requestId], references:[id])
+  payments Payment[]
+  @@index([requestId, status])
+}
+
+model ThemeConfig {
+  id String @id @default(cuid())
+  version Int
+  status String // DRAFT | PUBLISHED | ARCHIVED
+  name String @default("")
+  config String
+  note String?
+  createdBy String?
+  publishedBy String?
+  publishedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([status, version])
+}
+model Media {
+  id String @id @default(cuid())
+  storedName String @unique
+  mimeType String
+  size Int
+  width Int?
+  height Int?
+  alt String @default("")
+  createdBy String?
+  createdAt DateTime @default(now())
+}
+
+model SeoSetting {
+  id String @id @default("default")
+  siteName String @default("ACMS")
+  siteUrl String?
+  defaultLang String @default("fa")
+  twitterHandle String?
+  defaultOgMediaId String?
+  robotsExtra String @default("")
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+model SeoPage {
+  id String @id @default(cuid())
+  path String @unique
+  title String @default("")
+  description String @default("")
+  keywords String?
+  canonical String?
+  ogTitle String?
+  ogDescription String?
+  ogMediaId String?
+  twitterCard String @default("summary_large_image")
+  noindex Boolean @default(false)
+  lang String @default("fa")
+  alternates String @default("[]") // [{lang,url}] برای hreflang
+  schemaJson String?
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+model Redirect {
+  id String @id @default(cuid())
+  fromPath String @unique
+  toPath String
+  statusCode Int @default(301)
+  active Boolean @default(true)
+  hits Int @default(0)
+  createdBy String?
+  createdAt DateTime @default(now())
+}
+
+model HistoryPeriod {
+  id String @id @default(cuid())
+  slug String @unique
+  title String
+  yearLabel String @default("")
+  startYear Int?
+  endYear Int?
+  summary String @default("")
+  body String @default("")
+  sortOrder Int @default(0)
+  published Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  items HistoryItem[]
+}
+model HistoryItem {
+  id String @id @default(cuid())
+  slug String @unique
+  kind String @default("IMAGE") // IMAGE | FIGURE | MONUMENT | ARTIFACT | EVENT
+  title String
+  description String @default("")
+  periodId String?
+  approxDate String @default("")
+  mediaId String?
+  altText String @default("")
+  sourceName String @default("")
+  sourceUrl String @default("")
+  creator String @default("")
+  license String @default("")
+  licenseUrl String @default("")
+  attribution String @default("")
+  providerId String?
+  status String @default("PENDING") // PENDING | APPROVED | REJECTED
+  rejectReason String?
+  createdById String?
+  reviewedById String?
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  period HistoryPeriod? @relation(fields:[periodId], references:[id])
+  @@index([status, kind])
+  @@index([periodId])
+}
+
+
+// ======================= اتصال پیام‌رسان (روبیکا؛ قابل تعمیم به بله) =======================
+// chatId شناسهٔ گفت‌وگوی کاربر با ربات است و فقط سمت سرور استفاده می‌شود؛ هرگز در لاگ یا پاسخ API عمومی نمی‌آید.
+model MessengerLink {
+  id String @id @default(cuid())
+  userId String
+  provider String @default("RUBIKA")
+  chatId String
+  active Boolean @default(true)
+  linkedAt DateTime @default(now())
+  unlinkedAt DateTime?
+  @@unique([provider, chatId]) // یک حساب روبیکا فقط به یک حساب ACMS وصل می‌شود (جلوگیری از ارسال به شخص اشتباه)
+  @@index([userId, provider, active])
+}
+model MessengerLinkCode {
+  id String @id @default(cuid())
+  userId String
+  provider String @default("RUBIKA")
+  codeHash String @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, provider, createdAt])
+}
+model BotSetting {
+  id String @id // مثلاً "RUBIKA"
+  enabled Boolean @default(false)
+  templates String @default("{}") // JSON: کلید رویداد ← متن قالب
+  pollOffset String?  // next_offset_id آخرین getUpdates
+  lastPollAt DateTime?
+  lastPollOk Boolean?
+  lastError String?
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+
+// ======================= تشخیص چهره (عکس ۳×۴ + تأیید زنده) =======================
+// عکس ۳×۴ رمزنگاری‌شده (AES-256-GCM با DOC_ENC_KEY) خارج از public ذخیره می‌شود؛ بردار ویژگی ۱۲۸تایی نیز رمزنگاری‌شده است.
+// داده‌های بیومتریک حساس‌اند: رضایت‌نامه (consentAt) الزامی است و هرگز در لاگ یا پاسخ عمومی نمی‌آید.
+model FaceProfile {
+  id String @id @default(cuid())
+  userId String @unique
+  photoStoredName String
+  photoSha256 String
+  photoMime String @default("image/jpeg")
+  descriptorEnc String
+  galleryEnc String? // JSON رمزنگاری‌شدهٔ حداکثر ۳ الگوی تطبیقی (ظاهر تازه)؛ با ثبت دوبارهٔ عکس ۳×۴ پاک می‌شود
+  modelVersion String @default("face-api-v1")
+  consentAt DateTime
+  enrolledBy String?
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model FaceChallenge {
+  id String @id @default(cuid())
+  userId String?              // LOGIN: کاربری که رمزش درست بوده؛ REGISTER: خالی
+  purpose String              // LOGIN | REGISTER | FAMILY_VERIFY
+  familyMemberId String?
+  steps String                // JSON: گام‌های تصادفی زنده‌بودن
+  method String @default("PASSWORD")
+  ipAddress String?
+  attempts Int @default(0)
+  softFails Int @default(0)     // خطاهای قابل‌اصلاح (نور، فاصله…)؛ سقف دارد
+  voiceCode String @default("") // کد تصادفی کوتاه پس از ACMS
+  stage Int @default(0)         // 0=FACE 1=YAW 2=PITCH 3=VOICE 4=آمادهٔ تصمیم نهایی (فقط سرور تغییر می‌دهد)
+  progress String @default("{}")// JSON: زمان‌های سمت سرور و رضایت‌ها
+  evidenceEnc String?           // شواهد خام مرحله‌ای (رمزنگاری‌شده)؛ پس از تصمیم نهایی پاک می‌شود
+  busyUntil DateTime?           // قفل کوتاه‌مدت برای درخواست‌های هم‌زمان
+  outcome String?               // ACCEPT | REVIEW | REJECT
+  riskScore Float?
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, purpose, createdAt])
+  @@index([familyMemberId, purpose, createdAt])
+  @@index([expiresAt])
+}
+
+// گزارش نهایی شواهد احراز هویت (بدون بردار چهره و بدون صدای خام/ویدئو). رمزنگاری‌شده؛ پس از retainUntil حذف می‌شود.
+model BiometricEvidence {
+  id String @id @default(cuid())
+  challengeId String @unique
+  purpose String              // LOGIN | REGISTER | FAMILY_VERIFY
+  userId String?
+  familyMemberId String?
+  outcome String              // ACCEPT | REVIEW | REJECT
+  riskScore Float
+  reportEnc String            // JSON رمزنگاری‌شدهٔ FinalReport
+  reviewStatus String @default("NONE") // NONE | PENDING | DONE
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  retainUntil DateTime
+  @@index([userId, createdAt])
+  @@index([outcome, reviewStatus])
+  @@index([retainUntil])
+  @@index([familyMemberId])
+}
+// هش صدای دیده‌شده (جلوگیری از بازپخش/استفادهٔ مجدد صدای ضبط‌شده). فقط هش SHA-256 نگه‌داری می‌شود.
+model UsedAudioHash {
+  hash String @id
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+// ───────── صرافی و انتقال وجه (فقط ثبت/کنترل؛ اجرا توسط شریک دارای مجوز) ─────────
+model Partner {            // بانک یا صرافی طرف قرارداد
+  id String @id @default(cuid())
+  name String @unique
+  kind String @default("EXCHANGE")      // EXCHANGE | BANK
+  country String                         // IR | AF | AE | TR | DE ...
+  licenseNo String
+  licenseExpiry DateTime
+  adapter String @default("mock")        // نام آداپتور در lib/partners
+  legalCleared Boolean @default(false)   // تأیید مکتوب حقوقی/تطبیق (تحریم و AML) — بدون آن هیچ انتقالی ارجاع نمی‌شود
+  active Boolean @default(false)
+  createdAt DateTime @default(now())
+  transfers Transfer[]
+}
+model FxRate {             // نرخ دستی/تأییدشده توسط مسئول مالی؛ هیچ نرخ ساختگی seed نمی‌شود
+  id String @id @default(cuid())
+  fromCur String
+  toCur String
+  rateE8 BigInt            // مقدار واحد اصلی مقصد به ازای ۱ واحد اصلی مبدأ × ۱۰^۸
+  source String
+  createdBy String?
+  createdAt DateTime @default(now())
+  @@index([fromCur, toCur, createdAt])
+}
+model Transfer {
+  id String @id @default(cuid())
+  ref String @unique
+  userId String?
+  requestId String?                       // پروندهٔ کنسولی مرتبط (تصدیق هویت/وکالت)
+  partnerId String?
+  partner Partner? @relation(fields:[partnerId], references:[id])
+  direction String                        // IR_TO_AF | AF_TO_IR
+  sendCur String
+  sendMinor BigInt
+  receiveCur String
+  receiveMinor BigInt
+  rateE8 BigInt
+  feeMinor BigInt                         // در ارز ارسال
+  status String @default("PENDING_SCREENING")
+  sender String                           // JSON: نام، مدرک، حساب
+  receiver String                         // JSON: نام، بانک، حساب، تماس
+  source String                           // منشأ وجه
+  purpose String
+  screening String @default("{}")         // JSON نتیجهٔ بررسی خودکار + تأیید انسانی
+  screenedBy String?
+  approvedBy String?
+  externalRef String?
+  idemKey String? @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events TransferEvent[]
+  @@index([status, createdAt])
+  @@index([partnerId])
+}
+model TransferEvent {
+  id String @id @default(cuid())
+  transferId String
+  transfer Transfer @relation(fields:[transferId], references:[id], onDelete:Cascade)
+  status String
+  actor String
+  message String
+  createdAt DateTime @default(now())
+  @@index([transferId])
+}
+
+// تأیید نفر دوم برای وضعیت‌های پایانی (TWO_PERSON_FINAL=true). درخواست‌دهنده و تأییدکننده باید دو نفر متفاوت باشند.
+model RequestApproval {
+  id String @id @default(cuid())
+  requestId String
+  toStatus String
+  note String?
+  requestedById String
+  decidedById String?
+  status String @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt DateTime @default(now())
+  decidedAt DateTime?
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
+  @@index([requestId, status])
+  @@index([status, createdAt])
+}
+
+// حضور و غیاب کارکنان. هر ردیف یک شیفت است؛ شیفت باز = checkOutAt خالی.
+model Attendance {
+  id String @id @default(cuid())
+  userId String
+  consulateId String?
+  checkInAt DateTime @default(now())
+  checkOutAt DateTime?
+  checkInIp String?
+  checkOutIp String?
+  deviceHash String?
+  authMethod String @default("PASSWORD")
+  faceVerified Boolean @default(false)
+  status String @default("OK")        // OK | FLAGGED (شیفت بیش از حد طولانی/معلق)
+  @@index([userId, checkOutAt])
+  @@index([consulateId, checkInAt])
+  @@index([checkInAt])
+}
+
+// رویدادهای امنیتی (ورود ناموفق، مسدودی، rate limit، رد دسترسی). فقط افزودنی؛ حذف دوره‌ای توسط cron/نگهداری.
+model SecurityEvent {
+  id String @id @default(cuid())
+  type String
+  severity String @default("LOW")
+  userId String?
+  ip String?
+  deviceHash String?
+  path String?
+  detail String?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([type, createdAt])
+  @@index([ip, createdAt])
+  @@index([userId])
+}
+
+// شمارندهٔ مشترک rate limit بین چند instance (به‌جای حافظهٔ پردازش). کلید = مسیر+مبدأ؛ ردیف‌های منقضی به‌صورت دوره‌ای پاک می‌شوند.
+model RateBucket {
+  key String @id
+  count Int @default(0)
+  resetAt DateTime
+  @@index([resetAt])
+}
+
+model SupportTicket {
+  id String @id @default(cuid())
+  subject String
+  description String
+  status String @default("OPEN") // OPEN | IN_PROGRESS | REFERRED | RESOLVED | CLOSED
+  priority String @default("NORMAL")
+  reporterId String // کارمندی که تیکت را ثبت کرده
+  assigneeId String?
+  affectedUserId String? // کاربری که مشکل دارد (اختیاری)
+  requestId String? // پروندهٔ مرتبط؛ شرط لازم برای درخواست دسترسی به مدرک
+  resolution String? // نتیجهٔ رفع مشکل (برای RESOLVED الزامی)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  resolvedAt DateTime?
+  grants DocumentAccessGrant[]
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@index([assigneeId])
+}
+model DocumentAccessGrant {
+  id String @id @default(cuid())
+  ticketId String
+  documentId String
+  requesterId String
+  reason String // دلیل مکتوب (حداقل ۲۰ نویسه)
+  status String @default("PENDING") // PENDING | APPROVED | DENIED | REVOKED
+  approverId String?
+  decisionNote String?
+  decidedAt DateTime?
+  expiresAt DateTime? // با تأیید تعیین می‌شود
+  maxViews Int @default(3)
+  viewCount Int @default(0)
+  allowDownload Boolean @default(false)
+  createdAt DateTime @default(now())
+  ticket SupportTicket @relation(fields:[ticketId], references:[id], onDelete:Cascade)
+  document Document @relation(fields:[documentId], references:[id], onDelete:Cascade)
+  @@index([ticketId])
+  @@index([documentId])
+  @@index([requesterId, createdAt])
+  @@index([status, createdAt])
+}
+model ConsulateHoliday {
+  id String @id @default(cuid())
+  consulateId String? // خالی = تعطیلی سراسری (همهٔ مراکز)
+  startsAt DateTime // بازهٔ UTC روز تعطیل (از روی تاریخ محلی و اختلاف ساعت ساخته می‌شود)
+  endsAt DateTime
+  title String
+  createdById String
+  createdAt DateTime @default(now())
+  consulate Consulate? @relation(fields:[consulateId], references:[id], onDelete:Cascade)
+  @@index([startsAt, endsAt])
+  @@index([consulateId, startsAt])
+}
+
+// ===== Stage 30-32: Workflow / Assignment / SLA (افزایشی؛ FK به ConsularRequest/User در 004_*.sql) =====
+model WorkflowDefinition {
+  id String @id @default(cuid())
+  code String @unique
+  name String
+  serviceCode String?
+  consulateId String?
+  createdById String
+  createdAt DateTime @default(now())
+  versions WorkflowVersion[]
+}
+model WorkflowVersion {
+  id String @id @default(cuid())
+  definitionId String
+  version Int
+  status String @default("DRAFT") // DRAFT | PUBLISHED | RETIRED
+  publishedAt DateTime?
+  publishedById String?
+  createdAt DateTime @default(now())
+  definition WorkflowDefinition @relation(fields:[definitionId], references:[id], onDelete:Restrict)
+  steps WorkflowStep[]
+  instances WorkflowInstance[]
+  @@unique([definitionId, version])
+  @@index([definitionId, status])
+}
+model WorkflowStep {
+  id String @id @default(cuid())
+  versionId String
+  order Int
+  code String
+  name String
+  requiredPermission String
+  approverRole String?
+  requireDistinctApprover Boolean @default(true)
+  slaHours Int?
+  mapsToStatus String?
+  version WorkflowVersion @relation(fields:[versionId], references:[id], onDelete:Restrict)
+  @@unique([versionId, order])
+  @@unique([versionId, code])
+}
+model WorkflowInstance {
+  id String @id @default(cuid())
+  requestId String
+  versionId String
+  status String @default("ACTIVE") // ACTIVE | COMPLETED | REJECTED | CANCELLED
+  currentStepOrder Int @default(1)
+  rev Int @default(0) // قفل خوش‌بینانه
+  stepEnteredAt DateTime @default(now())
+  stepDueAt DateTime?
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  version WorkflowVersion @relation(fields:[versionId], references:[id], onDelete:Restrict)
+  actions WorkflowAction[]
+  slaEvents SlaEvent[]
+  slaExtensions SlaExtension[]
+  @@index([requestId, status])
+  @@index([status, stepDueAt])
+}
+model WorkflowAction {
+  id String @id @default(cuid())
+  instanceId String
+  stepOrder Int
+  action String // APPROVE | REJECT | RETURN
+  actorId String
+  reason String?
+  idempotencyKey String
+  createdAt DateTime @default(now())
+  instance WorkflowInstance @relation(fields:[instanceId], references:[id], onDelete:Restrict)
+  @@unique([instanceId, idempotencyKey])
+  @@index([instanceId, createdAt])
+}
+model RequestAssignment {
+  id String @id @default(cuid())
+  requestId String
+  assigneeId String
+  assignedById String?
+  mode String // AUTO | MANUAL
+  reason String
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  endedAt DateTime?
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Restrict)
+  @@index([assigneeId, active])
+  @@index([requestId, createdAt])
+}
+model SlaEvent {
+  id String @id @default(cuid())
+  instanceId String
+  stepOrder Int
+  type String // WARNED | BREACHED | EXTENDED | MET
+  dedupeKey String @unique
+  createdAt DateTime @default(now())
+  instance WorkflowInstance @relation(fields:[instanceId], references:[id], onDelete:Restrict)
+  @@index([instanceId, createdAt])
+}
+model SlaExtension {
+  id String @id @default(cuid())
+  instanceId String
+  stepOrder Int
+  previousDueAt DateTime
+  newDueAt DateTime
+  reason String
+  grantedById String
+  createdAt DateTime @default(now())
+  instance WorkflowInstance @relation(fields:[instanceId], references:[id], onDelete:Restrict)
+  @@index([instanceId, createdAt])
+}
+
+// Stage 35.7: تبادل با سامانه‌های رسمی دولتی. فقط افزودنی/به‌روزرسانی وضعیت؛ بدنهٔ پاسخ و دادهٔ هویتی ذخیره نمی‌شود.
+model GovExchange {
+  id String @id @default(cuid())
+  system String
+  kind String
+  requestId String
+  idempotencyKey String @unique
+  status String @default("PENDING") // PENDING | CONFIRMED | REJECTED | UNCONFIRMED | ERROR
+  attempts Int @default(0)
+  trackingId String?
+  httpStatus Int?
+  errorCode String?
+  requestedById String?
+  lastAttemptAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([requestId])
+  @@index([system, status])
+}
+
+// Stage 35.6: دستگاه‌های بیومتریک هر مرکز (انگشت‌نگاری/عکس). بازهٔ نوبت می‌تواند به یک دستگاه وابسته باشد.
+model BiometricDevice {
+  id String @id @default(cuid())
+  consulateId String
+  name String
+  serial String?
+  status String @default("OPERATIONAL") // OPERATIONAL | MAINTENANCE | OUT_OF_SERVICE
+  active Boolean @default(true)
+  note String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([consulateId, name])
+  @@index([consulateId, status])
+}
+
+// Stage 43 — بایگانی و صدور. هر پرونده حداکثر یک رکورد بایگانی و یک رکورد صدور دارد (requestId یکتا).
+model ArchiveRecord {
+  id String @id @default(cuid())
+  requestId String @unique
+  archiveNumber String @unique
+  archivedById String
+  archivedAt DateTime @default(now())
+  note String?
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Restrict)
+  @@index([archivedAt])
+}
+model IssuanceRecord {
+  id String @id @default(cuid())
+  requestId String @unique
+  docType String
+  documentNumber String
+  issuedById String
+  issuedAt DateTime @default(now())
+  fileDocumentId String?
+  note String?
+  request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Restrict)
+  @@unique([docType, documentNumber])
+  @@index([issuedAt])
+}
+
+model MobileDevice {
+  id          String    @id
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label       String    @default("")
+  platform    String    @default("")
+  appVersion  String    @default("")
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  revokedAt   DateTime?
+  @@index([userId])
+}
+
+model MobileSession {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId          String
+  familyId          String
+  refreshHash       String    @unique
+  accessHash        String    @unique
+  accessExpiresAt   DateTime
+  idleExpiresAt    DateTime
+  absoluteExpiresAt DateTime
+  createdAt         DateTime  @default(now())
+  lastUsedAt       DateTime  @default(now())
+  rotatedAt        DateTime?
+  revokedAt        DateTime?
+  revokedReason    String?
+  ipHash            String
+  userAgent        String
+  @@index([userId])
+  @@index([familyId])
+  @@index([absoluteExpiresAt])
+}
+
+model MobileMfaChallenge {
+  idHash     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId  String
+  deviceLabel String @default("")
+  platform  String   @default("")
+  appVersion String @default("")
+  ipHash    String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  @@index([expiresAt])
+}

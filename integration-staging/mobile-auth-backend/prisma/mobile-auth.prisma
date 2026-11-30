@@ -1,0 +1,48 @@
+// به prisma/schema.prisma اضافه شود. userId عمداً بدون @relation نوشته شده چون نوع/نام مدل User را ندیده‌ام؛
+// بعد از دیدن schema واقعی، relation و onDelete: Cascade را اضافه کنید.
+model MobileDevice {
+  id         String    @id            // شناسهٔ تصادفی نصب (۱۲۸ بیت) که اپ می‌سازد
+  userId     String
+  label      String    @default("")
+  platform   String    @default("")
+  appVersion String    @default("")
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  revokedAt   DateTime?
+  @@index([userId])
+}
+
+model MobileSession {            // هر سطر = یک نسل از refresh token
+  id               String    @id @default(uuid())
+  userId           String
+  deviceId         String
+  familyId         String
+  refreshHash      String    @unique   // HMAC-SHA256 با pepper؛ توکن خام ذخیره نمی‌شود
+  accessHash       String    @unique
+  accessExpiresAt  DateTime
+  idleExpiresAt    DateTime
+  absoluteExpiresAt DateTime
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime  @default(now())
+  rotatedAt        DateTime?
+  revokedAt        DateTime?
+  revokedReason    String?
+  ipHash           String
+  userAgent        String
+  @@index([userId])
+  @@index([familyId])
+  @@index([absoluteExpiresAt])     // برای پاکسازی دوره‌ای
+}
+
+model MobileMfaChallenge {
+  idHash     String   @id           // هش شناسهٔ چالش
+  userId     String
+  deviceId   String
+  deviceLabel String  @default("")
+  platform   String   @default("")
+  appVersion String   @default("")
+  ipHash     String
+  expiresAt  DateTime
+  attempts   Int      @default(0)
+  @@index([expiresAt])
+}

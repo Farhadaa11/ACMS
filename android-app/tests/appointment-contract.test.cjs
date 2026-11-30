@@ -1,0 +1,16 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { parseAppointmentSlot, parseAppointmentSlots, parseAppointmentBooking, parseAppointmentBookings, parseAppointmentRecommendation } = require('../src/lib/api/appointmentContract.mjs');
+const slot = (overrides={}) => ({ id:'slot-12345', startsAt:'2030-02-01T10:00:00.000Z', endsAt:'2030-02-01T10:30:00.000Z', serviceId:null, remaining:2, ...overrides });
+const booking = (overrides={}) => ({ id:'appt-12345', reference:'BOOK-12345', startsAt:'2030-02-01T10:00:00.000Z', endsAt:'2030-02-01T10:30:00.000Z', ...overrides });
+test('slot contract accepts valid record and normalizes date', () => { const v=parseAppointmentSlot(slot()); assert.equal(v.id,'slot-12345'); assert.equal(v.remaining,2); assert.equal(v.startsAt,'2030-02-01T10:00:00.000Z'); });
+test('slot rejects invalid date and end before start', () => { assert.throws(()=>parseAppointmentSlot(slot({startsAt:'not-date'}))); assert.throws(()=>parseAppointmentSlot(slot({endsAt:'2030-02-01T09:59:00Z'}))); });
+test('slot rejects negative or noninteger capacity', () => { assert.throws(()=>parseAppointmentSlot(slot({remaining:-1}))); assert.throws(()=>parseAppointmentSlot(slot({remaining:1.5}))); });
+test('slot rejects unsafe identifiers and wrong service id type', () => { assert.throws(()=>parseAppointmentSlot(slot({id:'bad\nslot'}))); assert.throws(()=>parseAppointmentSlot(slot({serviceId:4}))); });
+test('slot list removes full slots and sorts by start time', () => { const result=parseAppointmentSlots([slot({id:'later',startsAt:'2030-02-02T10:00:00Z',endsAt:'2030-02-02T10:30:00Z'}),slot({id:'full',remaining:0}),slot({id:'earlier',startsAt:'2030-01-31T10:00:00Z'})]); assert.deepEqual(result.map(x=>x.id),['earlier','later']); });
+test('slot list rejects duplicates and excessive size', () => { assert.throws(()=>parseAppointmentSlots([slot(),slot()])); assert.throws(()=>parseAppointmentSlots(Array(501).fill(slot()).map((x,i)=>({...x,id:`slot-${i}`})))); });
+test('booking contract preserves server appointment id for secure cancellation/reschedule', () => { const v=parseAppointmentBooking(booking()); assert.equal(v.reference,'BOOK-12345'); assert.equal(v.id,'appt-12345'); });
+test('booking contract tolerates legacy booking without id but rejects malformed id', () => { assert.equal(parseAppointmentBooking(booking({id:undefined})).id,undefined); assert.throws(()=>parseAppointmentBooking(booking({id:'bad\n'}))); });
+test('booking rejects invalid reference or time range', () => { assert.throws(()=>parseAppointmentBooking(booking({reference:''}))); assert.throws(()=>parseAppointmentBooking(booking({endsAt:'2030-02-01T09:00:00Z'}))); });
+test('booking list rejects duplicate refs and oversized lists', () => { assert.throws(()=>parseAppointmentBookings([booking(),booking()])); assert.throws(()=>parseAppointmentBookings(Array(21).fill(booking()).map((x,i)=>({...x,reference:`BOOK-${i}`})))); });
+test('recommendation validates wrapper and caps at five', () => { assert.equal(parseAppointmentRecommendation({recommendations:[slot()]}).recommendations.length,1); assert.throws(()=>parseAppointmentRecommendation({recommendations:Array(6).fill(slot()).map((x,i)=>({...x,id:`slot-${i}`}))})); });

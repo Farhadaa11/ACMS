@@ -1,0 +1,25 @@
+# قالب استقرار (اجرا نشده: سامانهٔ وب در این بسته نبود). فرض: web/ شامل Dockerfile و next.config با output:'standalone' است.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: acms, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: acms }
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U acms"], interval: 5s, retries: 10 }
+  web:
+    build: ./web
+    restart: unless-stopped
+    env_file: .env
+    environment: { NODE_ENV: production, PORT: "3000", HOSTNAME: "0.0.0.0" }
+    depends_on: { db: { condition: service_healthy } }
+    # migration قبل از شروع؛ اگر migrate شکست بخورد وب بالا نمی‌آید (fail closed)
+    command: sh -c "npx prisma migrate deploy && node server.js"
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/mobile/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 10s, retries: 12, start_period: 30s }
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { ACMS_DOMAIN: "${ACMS_DOMAIN}" }
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddydata:/data]
+    depends_on: { web: { condition: service_healthy } }
+volumes: { dbdata: {}, caddydata: {} }

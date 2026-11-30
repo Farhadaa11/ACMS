@@ -1,0 +1,36 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ACMS_ENVIRONMENT: ci
+      ACMS_DB_PROVIDER: postgresql
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/acms_ci?schema=public
+      DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/acms_ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # package-lock.json باید commit شده باشد؛ بدون آن این مرحله عمداً شکست می‌خورد (نصب تکرارپذیر).
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:generate:pg
+      - run: npm run db:validate:pg
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run test:infra
+      - run: npm run build
+      - name: Dependency audit (production deps)
+        run: npm audit --omit=dev --audit-level=high

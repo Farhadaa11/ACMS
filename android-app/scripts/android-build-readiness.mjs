@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { evaluateAndroidBuildReadiness } from '../src/lib/androidBuildReadiness.mjs';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (name) => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
+const report = evaluateAndroidBuildReadiness({ packageJson: read('package.json'), appConfig: read('app.json'), easConfig: read('eas.json'), dependenciesInstalled: fs.existsSync(path.join(root, 'node_modules', 'expo')) && fs.existsSync(path.join(root, 'node_modules', 'react-native')), lockfilePresent: fs.existsSync(path.join(root, 'package-lock.json')) });
+console.log(report.ready ? 'Android build prerequisites: READY' : 'Android build prerequisites: BLOCKED');
+for (const item of report.errors) console.error(`ERROR: ${item}`);
+for (const item of report.warnings) console.warn(`WARN: ${item}`);
+if (!report.ready) process.exitCode = 1;

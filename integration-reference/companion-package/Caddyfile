@@ -1,0 +1,11 @@
+{$ACMS_DOMAIN} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options nosniff
+    -Server
+  }
+  # TLS خودکار (Let's Encrypt)، حداقل TLS 1.2 به‌صورت پیش‌فرض. Caddy هدر X-Forwarded-For ورودی را قابل اعتماد نمی‌گیرد و IP واقعی را می‌گذارد.
+  request_body { max_size 12MB }
+  reverse_proxy web:3000
+}

@@ -1,0 +1,7 @@
+'use client';import {useEffect,useState} from 'react';import Image from 'next/image';import WavingFlag from './WavingFlag';import {useI18n} from '@/components/i18n/I18nProvider';
+export default function Splash(){const {t,dir}=useI18n();const [s,setS]=useState<'show'|'out'|'gone'>('show');const [fw,setFw]=useState(300);useEffect(()=>setFw(Math.max(200,Math.min(380,Math.round(window.innerWidth*0.72)))),[]);
+function close(){setS(p=>p==='show'?'out':p);setTimeout(()=>setS('gone'),800);try{sessionStorage.setItem('acms_splash','1')}catch{}}
+useEffect(()=>{try{if(sessionStorage.getItem('acms_splash')){setS('gone');return}}catch{}const t=setTimeout(close,5500);return()=>clearTimeout(t)},[]);
+if(s==='gone')return null;
+return <div className={'splash'+(s==='out'?' out':'')} role="dialog" aria-label={t('آغاز سامانه')}><div className="splashGlow"/><div className="splashInner"><WavingFlag width={fw}/><div className="splashSeal"><Image src="/images/emblem.png" alt={t('نشان')} width={54} height={54}/></div><h2>{t('سامانه مدیریت خدمات کنسولی افغانستان')}</h2><span>AFGHAN CONSULAR MANAGEMENT SYSTEM</span><b>ACMS</b>
+<div className="verse" lang="ar" dir="rtl">وَتَعَاوَنُوا عَلَى الْبِرِّ وَالتَّقْوَىٰ</div><div className="verseRef">{t('سوره مائده، آیه ۲')}</div><div className="verseTr">{t('در نیکوکاری و پرهیزگاری با یکدیگر همکاری کنید.')}</div><div className="slogan">{t('خدمت‌رسانی شفاف، سریع و مسئولانه به شهروندان')}</div></div><button onClick={close}>{t('ورود به سامانه')} <span>{dir==='rtl'?'←':'→'}</span></button></div>}

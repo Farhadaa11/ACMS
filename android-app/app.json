@@ -1,0 +1,87 @@
+{
+  "expo": {
+    "name": "ACMS Mobile",
+    "slug": "acms-mobile",
+    "scheme": "acms",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "برای باز کردن قفل برنامه از Face ID استفاده می‌شود."
+        }
+      ],
+      "expo-screen-capture",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": "برای عکس‌گرفتن از مدارک شما به دوربین نیاز است.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": false,
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "enableMinifyInReleaseBuilds": true
+          }
+        }
+      ]
+    ],
+    "android": {
+      "package": "af.gov.acms.mobile",
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ],
+      "versionCode": 1,
+      "supportsRtl": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "allowBackup": false,
+      "edgeToEdgeEnabled": true,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "bundleIdentifier": "af.gov.acms.mobile",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "ط¨ط±ط§غŒ ط¨ط§ط² ع©ط±ط¯ظ† ظ‚ظپظ„ ط¨ط±ظ†ط§ظ…ظ‡ ط§ط² Face ID ط§ط³طھظپط§ط¯ظ‡ ظ…غŒâ€Œط´ظˆط¯.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "4b530a0d-0d00-499d-81f9-4d4a03617cc4"
+      }
+    },
+    "owner": "farhadzz1122s-team"
+  }
+}

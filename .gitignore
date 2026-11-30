@@ -1,0 +1,27 @@
+node_modules
+.next
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.db
+*.db-journal
+storage
+
+storage/
+
+# تولیدشده توسط scripts/setup-face-assets.mjs
+public/vendor/
+storage/
+
+# Keep required empty runtime storage directories in deployment packages.
+!storage/
+!storage/backups/
+!storage/backups/.gitkeep
+!storage/documents/
+!storage/documents/.gitkeep
+!storage/media/
+!storage/media/.gitkeep
+
+# TypeScript build cache
+*.tsbuildinfo

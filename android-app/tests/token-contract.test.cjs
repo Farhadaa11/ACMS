@@ -1,0 +1,14 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { validateTokenPair, validateAuthResult } = require('../src/lib/auth/tokenContract.mjs');
+test('accepts distinct opaque tokens', () => assert.equal(validateTokenPair('access opaque', 'refresh opaque').ok, true));
+test('rejects empty access token', () => assert.equal(validateTokenPair('', 'refresh').code, 'ACCESSTOKEN_EMPTY'));
+test('rejects empty refresh token', () => assert.equal(validateTokenPair('access', ' ').code, 'REFRESHTOKEN_EMPTY'));
+test('rejects control characters', () => assert.equal(validateTokenPair('access\n', 'refresh').code, 'ACCESSTOKEN_CONTROL_CHARACTERS'));
+test('rejects excessive token length', () => assert.equal(validateTokenPair('a'.repeat(8193), 'refresh').code, 'ACCESSTOKEN_TOO_LONG'));
+test('rejects identical tokens', () => assert.equal(validateTokenPair('same', 'same').code, 'TOKENS_MUST_BE_DISTINCT'));
+test('accepts a valid auth result', () => assert.equal(validateAuthResult({ accessToken: 'a', refreshToken: 'b', expiresIn: 3600 }).ok, true));
+test('rejects non-object auth result', () => assert.equal(validateAuthResult(null).code, 'AUTH_RESULT_INVALID'));
+test('rejects zero expiry', () => assert.equal(validateAuthResult({ accessToken: 'a', refreshToken: 'b', expiresIn: 0 }).code, 'EXPIRES_IN_INVALID'));
+test('rejects fractional expiry', () => assert.equal(validateAuthResult({ accessToken: 'a', refreshToken: 'b', expiresIn: 1.5 }).code, 'EXPIRES_IN_INVALID'));
+test('rejects expiry over one year', () => assert.equal(validateAuthResult({ accessToken: 'a', refreshToken: 'b', expiresIn: 31_536_001 }).code, 'EXPIRES_IN_INVALID'));

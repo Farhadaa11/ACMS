@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {toMinor,fromMinor,quote,canMove,screen} from '../lib/transfer-core';
+const fee={bps:100,fixedMinor:0n,minMinor:1000n};
+test('toMinor/fromMinor',()=>{assert.equal(toMinor('12.5','AFN'),1250n);assert.equal(fromMinor(1250n,'AFN'),'12.50');assert.throws(()=>toMinor('1.234','AFN'))});
+test('quote: کارمزد ۱٪ و گرد',()=>{const q=quote({sendCur:'IRT',receiveCur:'AFN',sendMinor:1000000n,rateE8:100000n,fee});assert.equal(q.feeMinor,10000n);assert.equal(q.receiveMinor,99000n)});
+test('quote: ارز یکسان/کارمزد بیشتر',()=>{assert.throws(()=>quote({sendCur:'USD',receiveCur:'USD',sendMinor:5000n,rateE8:1n,fee}));assert.throws(()=>quote({sendCur:'IRT',receiveCur:'AFN',sendMinor:500n,rateE8:1n,fee}))});
+test('ماشین وضعیت',()=>{assert.ok(canMove('PENDING_SCREENING','SCREENED_CLEAR'));assert.ok(!canMove('PENDING_SCREENING','APPROVED'));assert.ok(!canMove('COMPLETED','FAILED'))});
+test('screen: بدون شریک مجاز ارجاع نمی‌شود',()=>{const base={sendCur:'IRT' as const,sendMinor:1n,names:['علی احمدی'],watchlist:[],limitMinor:{}};
+ assert.equal(screen({...base,partner:null}).autoClear,false);
+ const p={active:true,legalCleared:true,licenseExpiry:new Date('2030-01-01')};assert.equal(screen({...base,partner:p}).autoClear,true);
+ assert.equal(screen({...base,partner:{...p,legalCleared:false}}).autoClear,false);
+ assert.equal(screen({...base,partner:p,watchlist:['علی احمدی']}).autoClear,false);
+ assert.equal(screen({...base,partner:p,residenceExpiry:'2020-01-01'}).autoClear,false)});

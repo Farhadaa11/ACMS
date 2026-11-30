@@ -1,0 +1,6 @@
+// راهنمای تصویری بیومتریک: وضعیت صحیح چهره و ترتیب حرکت سر (همهٔ مراحل در سرور اعتبارسنجی می‌شوند).
+export default function BiometricGuide(){
+ const ok=['چهره کاملاً روبه‌رو و در مرکز قاب','نور یکنواخت از روبه‌رو؛ پشت‌به‌نور نایستید','بدون ماسک، عینک آفتابی یا کلاه','فقط یک نفر در تصویر؛ پس‌زمینهٔ ساده','دستورهای تصادفی (چرخش سر به چپ/راست، بالا/پایین) را آرام و کامل انجام دهید','برای مرحلهٔ صوتی، کد نمایش‌داده‌شده را واضح و با صدای خودتان بگویید'];
+ return <div style={{display:'flex',gap:14,alignItems:'center',flexWrap:'wrap',border:'1px dashed #b8c2d3',borderRadius:10,padding:12}} aria-label="راهنمای تصویری بیومتریک">
+  <svg width="120" height="150" viewBox="0 0 120 150" role="img" aria-label="قاب صحیح چهره"><rect x="2" y="2" width="116" height="146" rx="10" fill="none" stroke="#8aa0c0" strokeDasharray="5 4"/><ellipse cx="60" cy="68" rx="34" ry="44" fill="none" stroke="#2f7d4f" strokeWidth="3"/><circle cx="48" cy="60" r="3.5" fill="#2f7d4f"/><circle cx="72" cy="60" r="3.5" fill="#2f7d4f"/><path d="M48 84 Q60 94 72 84" fill="none" stroke="#2f7d4f" strokeWidth="3"/><path d="M60 128 v-10 M54 123 l6 -6 l6 6" fill="none" stroke="#8aa0c0" strokeWidth="2"/></svg>
+  <ul style={{margin:0,paddingInlineStart:18,fontSize:13,lineHeight:1.9,flex:'1 1 220px'}}>{ok.map(t=><li key={t}>{t}</li>)}</ul></div>}

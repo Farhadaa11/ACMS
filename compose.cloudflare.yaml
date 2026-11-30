@@ -1,0 +1,47 @@
+# Cloudflare Tunnel in front of the standard ACMS stack (free tier, no open inbound ports, TLS terminated by Cloudflare).
+# Use together with compose.yaml:
+#   docker compose -f compose.yaml -f compose.cloudflare.yaml up -d --build
+# In Cloudflare Zero Trust → Networks → Tunnels → your tunnel → Public Hostname:
+#   hostname = your domain, service = http://app:3000
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: acms-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env (Cloudflare Zero Trust → Tunnels)}
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - acms-internal
+    security_opt:
+      - no-new-privileges:true
+
+  # ---- one-off operator tools (not started by `up`): docker compose ... --profile tools run --rm migrate
+  # Built from the Dockerfile `builder` stage, which still has node_modules + the Prisma CLI.
+  migrate:
+    profiles: [tools]
+    build: { context: ., dockerfile: Dockerfile, target: builder }
+    env_file: [.env.production]
+    environment: &toolenv
+      DATABASE_URL: postgresql://acms_user:${POSTGRES_PASSWORD}@db:5432/acms_production?schema=public&sslmode=require&connect_timeout=15
+      DIRECT_URL: postgresql://acms_user:${POSTGRES_PASSWORD}@db:5432/acms_production?schema=public&sslmode=require&connect_timeout=15
+      REQUIRE_AV: "1"
+      CLAMD_HOST: clamav
+    command: ["npm", "run", "db:migrate:pg"]
+    depends_on: { db: { condition: service_healthy } }
+    networks: [acms-internal]
+
+  # First administrator (see scripts/create-initial-admin.ts). Pass credentials with -e so they never touch a file:
+  #   docker compose -f compose.yaml -f compose.cloudflare.yaml --profile tools run --rm \
+  #     -e ADMIN_USERNAME=... -e ADMIN_PASSWORD=... -e ADMIN_FULL_NAME="..." admin
+  admin:
+    profiles: [tools]
+    build: { context: ., dockerfile: Dockerfile, target: builder }
+    env_file: [.env.production]
+    environment: *toolenv
+    command: ["npx", "tsx", "scripts/create-initial-admin.ts"]
+    depends_on: { db: { condition: service_healthy } }
+    networks: [acms-internal]

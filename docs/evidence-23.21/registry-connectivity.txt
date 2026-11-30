@@ -1,0 +1,4 @@
+Attempted: npm view next@15.5.29 version --fetch-retries=0 --fetch-timeout=8000
+Result: failed before registry metadata was retrieved.
+Error: EAI_AGAIN getaddrinfo registry.npmjs.org
+Therefore no lockfile generation, dependency install, npm audit, full npm test, or build was claimed in this environment.

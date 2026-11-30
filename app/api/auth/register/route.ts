@@ -1,0 +1,48 @@
+import {NextRequest,NextResponse} from 'next/server';import bcrypt from 'bcryptjs';
+import {sealField,openField,idHash,dupWhere,CTX} from '@/lib/field-crypto';
+import {db} from '@/lib/db';import {createSession,audit} from '@/lib/auth';import {clientIp} from '@/lib/ratelimit';import {rateLimitShared} from '@/lib/ratelimit-shared';
+import {validateSignup} from '@/lib/validation/profile';import {portalHome} from '@/lib/portal-core';
+import {validDescriptor} from '@/lib/face/core';import {runFinal,STAGES} from '@/lib/face/challenge-session';import {prismaStore,ctxFor,saveEvidence} from '@/lib/face/session-store';import {failResponse,REVIEW_MSG} from '@/lib/face/http';
+import {parseDataUrl,prepareFace,discard,faceData} from '@/lib/face/store';
+import {docFaceDecision} from '@/lib/identity/flow-core';
+export const dynamic='force-dynamic';export const runtime='nodejs';
+const err=(m:string,s=400,fields?:any)=>NextResponse.json({error:m,fields},{status:s});
+/** ثبت‌نام شهروند: همهٔ فیلدها اجباری + عکس ۳×۴ + تأیید زندهٔ چهره + رضایت‌نامهٔ بیومتریک. هیچ حسابی بدون این‌ها ساخته نمی‌شود. */
+/** سقف تلاش ثبت‌نام در ساعت برای هر IP. REGISTER_RATE_MAX می‌تواند آن را تغییر دهد؛ در توسعه پیش‌فرض بالاتر است تا آزمایش دستی قفل نشود. */
+const registerMax=()=>{const n=Number(process.env.REGISTER_RATE_MAX);return Number.isFinite(n)&&n>0?Math.floor(n):process.env.NODE_ENV==='production'?10:200};
+export async function POST(req:NextRequest){
+ const ip=clientIp(req);const rl=await rateLimitShared('register:'+ip,registerMax(),3600_000);if(!rl.ok)return err('تعداد تلاش‌ها زیاد است. بعداً دوباره امتحان کنید.',429);
+ const b=await req.json().catch(()=>null);if(!b)return err('اطلاعات نامعتبر است.');
+ try{idHash('PASSPORT','0');sealField('0',CTX.profileId)}catch(e:any){console.error('[register] incomplete key configuration:',e?.message);return err('پیکربندی سرور ناقص است (ID_ENC_KEY / ID_HASH_KEY). با مدیر سامانه تماس بگیرید.',503)}
+ if(b.photoFeeConsent!==true)return err('تأیید هزینهٔ استفاده از عکس و سهم سامانه الزامی است.',400,{photoFeeConsent:'تأیید هزینه‌ها الزامی است.'});
+ const v=validateSignup(b,new Date(),{requireTrack:true});if(!v.ok)return err(v.error,400,v.errors);
+ const photo=parseDataUrl(b.photo);if(!photo)return err('عکس ۳×۴ الزامی است (JPEG یا PNG، حداکثر ۱٫۵ مگابایت).',400,{photo:'عکس ۳×۴ الزامی است.'});
+ if(!validDescriptor(b.photoDescriptor))return err('چهرهٔ مشخص در عکس ۳×۴ شناسایی نشد.',400,{photo:'چهره در عکس شناسایی نشد.'});
+ // تطبیق چهرهٔ روی مدرک با عکس ۳×۴ (تبعهٔ افغانستان). غیرافغان: چهرهٔ خود پاسپورت همان مرجع است و تطبیق جدا لازم نیست.
+ // MISMATCH رد می‌شود؛ REVIEW پذیرفته و برای بررسی کارمند در Audit ثبت می‌شود. REQUIRE_DOC_FACE=0 فقط برای محیط آزمایشی.
+ let docNote='';
+ if(v.data.track==='AFGHAN'&&process.env.REQUIRE_DOC_FACE!=='0'){
+  const m=docFaceDecision(b.photoDescriptor,b.docDescriptor);
+  if(m.decision==='INVALID')return err('چهرهٔ مدرک شناسایی نشد؛ مدرک را دوباره و واضح اسکن کنید.',400,{doc:'چهره در مدرک شناسایی نشد.'});
+  if(m.decision==='MISMATCH')return err('چهرهٔ روی مدرک با عکس ۳×۴ یکسان نیست. مدرک یا عکس درست را بارگذاری کنید.',400,{doc:'عدم تطابق با عکس ۳×۴.'});
+  docNote=';doc='+m.decision+':'+m.distance!.toFixed(3)}
+ // تأیید زندهٔ چندمرحله‌ای: مرحله‌ها پیش‌تر در سرور ثبت و بازتحلیل شده‌اند؛ اینجا فقط چالشِ کامل‌شده بررسی می‌شود و تصمیم نهایی پس از آماده‌شدن عکس گرفته می‌شود.
+ const ch=typeof b.challengeId==='string'&&b.challengeId.length<=64?await prismaStore.get(b.challengeId):null;
+ if(!ch||ch.purpose!=='REGISTER'||ch.consumedAt||ch.expiresAt<new Date()||ch.stage!==STAGES.length)return err('تأیید زنده منقضی شد؛ دوباره انجام دهید.',400,{live:'تأیید زنده الزامی است.'});
+ const d=v.data;
+ if(await db.user.findUnique({where:{username:d.username},select:{id:true}}))return err('این نام کاربری قبلاً ثبت شده است.',409,{username:'قبلاً ثبت شده است.'});
+ if(await db.applicantProfile.findFirst({where:dupWhere(d.identityDocumentType,d.identityDocumentNumber),select:{id:true}}))return err('برای این مدرک هویتی قبلاً حساب ساخته شده است.',409,{identityDocumentNumber:'قبلاً ثبت شده است.'});
+ const f=await prepareFace(photo,b.photoDescriptor);if(!f.ok)return err(f.error,400,{photo:f.error});
+ const fin=await runFinal(prismaStore,ch.id,ctxFor(b.photoDescriptor));
+ if(!fin.ok){await discard(f.prep);return failResponse(fin)}
+ const ev=await saveEvidence(fin.row,fin.report,{userId:null});
+ if(fin.outcome==='REVIEW'){await discard(f.prep);return err(REVIEW_MSG,403,{live:'ارجاع به بررسی انسانی.'})}
+ try{
+  const passwordHash=await bcrypt.hash(d.password,12);
+  const u=await db.$transaction(async tx=>{const nu=await tx.user.create({data:{username:d.username,fullName:d.fullName,phone:d.phone,passwordHash,role:'CITIZEN',
+   applicantProfile:{create:{fatherName:d.fatherName,nationality:d.nationality,residenceCountry:d.residenceCountry,residenceCity:d.residenceCity,address:d.address,postalCode:d.postalCode,dateOfBirth:new Date(d.dateOfBirth+'T00:00:00Z'),gender:d.gender,identityDocumentType:d.identityDocumentType,identityDocumentNumber:sealField(d.identityDocumentNumber,CTX.profileId),identityDocumentHash:idHash(d.identityDocumentType,d.identityDocumentNumber)}},
+   faceProfile:{create:faceData(f.prep,null)}}});
+   await tx.biometricEvidence.update({where:{id:ev.id},data:{userId:nu.id}});return nu});
+  await createSession({id:u.id,username:u.username,fullName:u.fullName,role:u.role});await audit(u.id,'CITIZEN_REGISTERED','FACE','track='+d.track+';median='+fin.report.match!.median.toFixed(3)+docNote);
+  return NextResponse.json({ok:true,redirect:portalHome(d.nationality)},{status:201})}
+ catch(e:any){await discard(f.prep);return err(e?.code==='P2002'?'این نام کاربری یا مدرک قبلاً ثبت شده است.':'ثبت‌نام انجام نشد؛ دوباره تلاش کنید.',e?.code==='P2002'?409:500)}}
