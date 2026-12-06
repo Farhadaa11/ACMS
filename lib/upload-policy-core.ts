@@ -29,12 +29,13 @@ export function extensionOf(name: string): Sniffed['ext'] | null {
   return EXT_OK[parts[parts.length - 1]] ?? null;
 }
 
-export type PdfCheck = { ok: true; pages: number } | { ok: false; reason: string };
+export type PdfCheck = { ok: true; pages: number; hasCompressedStreams?: boolean } | { ok: false; reason: string };
 const ACTIVE = ['/JavaScript', '/JS', '/Launch', '/OpenAction', '/AA', '/EmbeddedFile', '/RichMedia', '/XFA', '/SubmitForm', '/ImportData', '/GoToR', '/GoToE'];
+const COMPRESSED_FILTERS = ['/FlateDecode', '/LZWDecode', '/ASCII85Decode', '/ASCIIHexDecode', '/RunLengthDecode', '/CCITTFaxDecode', '/JBIG2Decode', '/DCTDecode', '/JPXDecode', '/Crypt'];
 /**
  * بررسی ساختاری PDF بدون وابستگی: انتهای %%EOF، رمزگذاری‌نشده، بدون محتوای فعال، شمارش صفحات.
- * محدودیت شناخته‌شده: اگر اشیاء در ObjStm فشرده باشند توکن‌ها دیده نمی‌شوند؛ در آن حالت فقط وقتی پذیرفته می‌شود
- * که شمارش صفحه از /Count ریشه قابل‌تأیید باشد، و ClamAV (CLAMD_HOST) خط دفاع دوم است.
+ * محدودیت شناخته‌شده: اگر اشیاء در ObjStm فشرده باشند توکن‌های محتوای فعال دیدن نمی‌شوند؛ در آن حالت
+ * ClamAV (CLAMD_HOST) خط دفاع مستقل است و در Production فیلتر‌های فشرده باید از طریق آنتی‌ویروس تایید شوند.
  */
 export function inspectPdf(b: Buffer, maxPages: number = UPLOAD_LIMITS.maxPdfPages): PdfCheck {
   const raw = b.toString('latin1');
@@ -43,16 +44,18 @@ export function inspectPdf(b: Buffer, maxPages: number = UPLOAD_LIMITS.maxPdfPag
   if (!raw.slice(-2048).includes('%%EOF')) return { ok: false, reason: 'PDF ناقص یا آسیب‌دیده است.' };
   if (/\/Encrypt\b/.test(txt)) return { ok: false, reason: 'PDF رمزگذاری‌شده پذیرفته نمی‌شود.' };
   for (const k of ACTIVE) if (new RegExp(k.replace('/', '\\/') + '(?![A-Za-z0-9])').test(txt)) return { ok: false, reason: 'PDF دارای محتوای فعال (اسکریپت/پیوست/اجرا) است و پذیرفته نمی‌شود.' };
+  // تشخیص فیلترهای فشرده — محتوای فعال ممکن است در Stream‌های فشرده پنهان باشد
+  const hasCompressedStreams = COMPRESSED_FILTERS.some(f => txt.includes(f));
   const leaf = (txt.match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
   const counts = [...txt.matchAll(/\/Type\s*\/Pages[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages/g)].map(m => Number(m[1] ?? m[2]));
   const declared = counts.length ? Math.max(...counts) : 0;
   const pages = Math.max(leaf, declared);
   if (pages < 1) return { ok: false, reason: 'تعداد صفحات PDF قابل‌تأیید نیست.' };
   if (pages > maxPages) return { ok: false, reason: `PDF حداکثر ${maxPages} صفحه می‌تواند باشد.` };
-  return { ok: true, pages };
+  return { ok: true, pages, hasCompressedStreams };
 }
 
-export type UploadVerdict = { ok: true; kind: Sniffed; pages?: number } | { ok: false; status: 400 | 413 | 415; error: string };
+export type UploadVerdict = { ok: true; kind: Sniffed; pages?: number; hasCompressedStreams?: boolean } | { ok: false; status: 400 | 413 | 415; error: string };
 export function validateUpload(i: { bytes: Buffer; declaredMime: string; fileName: string; maxBytes?: number }): UploadVerdict {
   const max = i.maxBytes ?? UPLOAD_LIMITS.maxBytes;
   if (i.bytes.length < 1) return { ok: false, status: 400, error: 'فایل خالی است.' };

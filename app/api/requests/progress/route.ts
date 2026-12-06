@@ -11,7 +11,8 @@ export async function GET(req:NextRequest){
  const r=await accessibleRequestForDocs(s,id);if(!r)return err('پرونده یافت نشد یا دسترسی ندارید.',404);
  const full=await db.consularRequest.findUnique({where:{id:r.id},include:{service:{select:{code:true,title:true,departmentId:true}},invoices:{orderBy:{issuedAt:'desc'},take:1,select:{number:true}},
   documents:{select:{id:true,category:true,status:true,version:true,scan:true},orderBy:[{category:'asc'},{version:'desc'}]},archive:{select:{id:true}},issuance:{select:{fileDocumentId:true}},
-  assignments:{where:{active:true},orderBy:{createdAt:'desc'},take:1,select:{assigneeId:true}},approvals:{where:{status:'APPROVED'},orderBy:{decidedAt:'desc'},take:1,select:{decidedById:true}}}});
+  assignments:{where:{active:true},orderBy:{createdAt:'desc'},take:1,select:{assigneeId:true}},approvals:{where:{status:'APPROVED'},orderBy:{decidedAt:'desc'},take:1,select:{decidedById:true}},
+  events:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:20,select:{status:true,createdAt:true}}}});
  if(!full)return err('پرونده یافت نشد.',404);
  let fd:Record<string,unknown>={};try{fd=JSON.parse(full.formData||'{}')}catch{fd={}}
  const items=checklist(full.service.code,fd,full.documents.map(d=>({id:d.id,category:d.category,status:d.status,version:d.version})));
@@ -29,4 +30,5 @@ export async function GET(req:NextRequest){
  if(receipt&&receipt.scan!=='INFECTED'&&categoryVisibleTo(s.role,'PAYMENT_RECEIPT'))pdfs.push({key:'receipt',label:'رسید پرداخت',href:'/api/documents/'+receipt.id+'?view=1'});
  if(full.issuance?.fileDocumentId&&full.status!=='REJECTED'&&s.role!=='FINANCE')pdfs.push({key:'issued',label:'سند صادرشده',href:'/api/documents/'+full.issuance.fileDocumentId+'?view=1'});
  return NextResponse.json({trackingCode:full.trackingCode,serviceTitle:full.service.title,status:full.status,paymentStatus:full.paymentStatus,...prog,
-  missingDocs:missing.map(m=>({category:m.category,label:m.label,state:m.state})),canProceedToPayment:missing.length===0,pdfs},{headers:{'Cache-Control':'private, no-store'}})}
+  missingDocs:missing.map(m=>({category:m.category,label:m.label,state:m.state})),canProceedToPayment:missing.length===0,pdfs,
+  events:full.events.slice().reverse().map(event=>({status:event.status,createdAt:event.createdAt.toISOString()}))},{headers:{'Cache-Control':'private, no-store'}})}

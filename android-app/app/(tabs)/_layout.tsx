@@ -13,8 +13,8 @@ export default function TabsLayout() {
   // Route guard: no stored session, no tabs. (Server still enforces authorization on every call.)
   useEffect(() => { hasStoredSession().then(v => (v ? setOk(true) : router.replace('/login'))); }, [router]);
   if (!ok) return null;
-  return <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: color.brand, tabBarInactiveTintColor: color.inkMute,
-    tabBarStyle: { height: 68, paddingTop: 8, paddingBottom: 10, backgroundColor: color.surface, borderTopColor: color.line }, tabBarLabelStyle: { fontSize: 12, fontWeight: '700' } }}>
+  return <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: '#123f78', tabBarInactiveTintColor: '#7d8792',
+    tabBarStyle: { height: 72, paddingTop: 8, paddingBottom: 12, backgroundColor: '#ffffff', borderTopColor: '#e8edf3', borderTopWidth: 1, elevation: 12, shadowColor: '#7d8792', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: -3 } }, tabBarLabelStyle: { fontSize: 11, fontWeight: '700' } }}>
     <Tabs.Screen name="home" options={{ title: t('tabHome'), tabBarIcon: icon('home-outline', 'home') }} />
     <Tabs.Screen name="services" options={{ title: t('tabServices'), tabBarIcon: icon('grid-outline', 'grid') }} />
     <Tabs.Screen name="cases" options={{ title: t('tabApplications'), tabBarIcon: icon('folder-open-outline', 'folder-open') }} />
@@ -23,5 +23,7 @@ export default function TabsLayout() {
     {/* Secondary destinations: reachable from Home quick actions, kept out of the bar (max 5 tabs per Material guidance). */}
     <Tabs.Screen name="appointments" options={{ href: null }} />
     <Tabs.Screen name="payments" options={{ href: null }} />
+    <Tabs.Screen name="profile-edit" options={{ href: null }} />
+    <Tabs.Screen name="information" options={{ href: null }} />
   </Tabs>;
 }

@@ -16,7 +16,6 @@
           "faceIDPermission": "برای باز کردن قفل برنامه از Face ID استفاده می‌شود."
         }
       ],
-      "expo-screen-capture",
       [
         "expo-image-picker",
         {
@@ -35,7 +34,10 @@
             "enableMinifyInReleaseBuilds": true
           }
         }
-      ]
+      ],
+      "expo-audio",
+      "expo-asset",
+      "expo-credential-manager"
     ],
     "android": {
       "package": "af.gov.acms.mobile",

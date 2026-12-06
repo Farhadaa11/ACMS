@@ -37,7 +37,7 @@ const TOKEN_SHAPE = /^[A-Za-z0-9_-]{32,128}$/;
 
 export function createSessionService(
   store: SessionStore, cfg: SessionConfig,
-  deps: { now?: () => number; userGate: (userId: string) => Promise<boolean> },
+  deps: { now?: () => number; userGate: (userId: string) => Promise<boolean>; deviceGate?: (userId: string, deviceId: string) => Promise<boolean> },
 ): SessionService {
   if (typeof cfg.pepper !== 'string' || cfg.pepper.length < 32) throw new Error('MOBILE_TOKEN_PEPPER must be at least 32 characters');
   const now = deps.now ?? Date.now;

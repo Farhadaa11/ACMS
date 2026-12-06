@@ -1,10 +1,13 @@
 // زنجیرهٔ هش برای AuditLog: هر ردیف هش ردیف قبلی را در خود دارد؛ حذف یا ویرایش هر ردیف میانی در بررسی آشکار می‌شود.
-// توجه: حذف انتهای زنجیره بدون یک لنگر بیرونی (ثبت دوره‌ای `head` در جای دیگر) قابل‌تشخیص نیست.
+// لنگر دوره‌ای head در/storage/audit/head-anchor.json ذخیره می‌شود؛ حذف انتهای زنجیره باCompare لنگر قابل‌تشخیص است.
 import {createHash} from 'crypto';
+import {saveAnchor, shouldSaveAnchor} from './audit-anchor';
 
 export const GENESIS='0'.repeat(64);
 export type AuditFields={id:string;userId:string|null;action:string;target:string|null;ipAddress:string|null;detail:string|null;createdAt:Date};
 export type AuditRow=AuditFields&{prevHash:string|null;hash:string|null};
+
+let lastSavedCount = 0;
 
 export function computeHash(prev:string|null,f:AuditFields):string{
  const payload=JSON.stringify([prev??GENESIS,f.id,f.userId,f.action,f.target,f.ipAddress,f.detail,f.createdAt.toISOString()]);
@@ -50,21 +53,31 @@ export async function lockAuditChain(tx: { $queryRawUnsafe?: (query: string) => 
 
 /** Append one row while holding the shared chain lock; createdAt is monotonic across writers. */
 export async function appendAuditRow(tx: {
- $queryRawUnsafe?: (query: string) => Promise<unknown>;
- auditLog: {
-  findFirst(args: unknown): Promise<{hash:string|null;createdAt:Date}|null>;
-  create(args: unknown): Promise<unknown>;
- };
+  $queryRawUnsafe?: (query: string) => Promise<unknown>;
+  auditLog: {
+   findFirst(args: unknown): Promise<{hash:string|null;createdAt:Date}|null>;
+   create(args: unknown): Promise<unknown>;
+  };
 }, input: Omit<AuditFields, 'createdAt'>, provider?: string): Promise<void> {
- await lockAuditChain(tx, provider);
- const last = await tx.auditLog.findFirst({
-  where: { hash: { not: null } },
-  orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-  select: { hash: true, createdAt: true },
- });
- const now = Date.now();
- const createdAt = new Date(last && last.createdAt.getTime() >= now ? last.createdAt.getTime() + 1 : now);
- const fields: AuditFields = { ...input, createdAt };
- const prevHash = last?.hash ?? null;
- await tx.auditLog.create({ data: { ...fields, prevHash, hash: computeHash(prevHash, fields) } });
+  await lockAuditChain(tx, provider);
+  const last = await tx.auditLog.findFirst({
+   where: { hash: { not: null } },
+   orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+   select: { hash: true, createdAt: true },
+  });
+  const now = Date.now();
+  const createdAt = new Date(last && last.createdAt.getTime() >= now ? last.createdAt.getTime() + 1 : now);
+  const fields: AuditFields = { ...input, createdAt };
+  const prevHash = last?.hash ?? null;
+  await tx.auditLog.create({ data: { ...fields, prevHash, hash: computeHash(prevHash, fields) } });
+
+  // ذخیره دوره‌ای لنگر در فایل مستقل (حذف رکوردهای انتهایی را قابل‌تشخیص می‌کند)
+  const newHash = computeHash(prevHash, fields);
+  const countSinceLast = lastSavedCount + 1;
+  if (shouldSaveAnchor(countSinceLast)) {
+    saveAnchor(newHash, createdAt);
+    lastSavedCount = 0;
+  } else {
+    lastSavedCount = countSinceLast;
+  }
 }

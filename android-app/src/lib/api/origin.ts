@@ -16,3 +16,9 @@ export function apiUrlForPath(path: string): string {
   assertApiOrigin();
   return `${baseUrl}${safeApiPath(path)}`;
 }
+
+/** URL for the canonical web signup flow, which owns the existing biometric enrollment steps. */
+export function signupUrl(): string {
+  assertApiOrigin();
+  return `${baseUrl}/signup`;
+}

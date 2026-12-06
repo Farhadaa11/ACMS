@@ -30,6 +30,11 @@ test('package scripts expose Android EAS builds and configuration tests', () => 
 const { evaluateAndroidBuildReadiness } = require('../src/lib/androidBuildReadiness.mjs');
 const appConfig = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
 
+test('screen capture is autolinked and is not loaded as a nonexistent config plugin', () => {
+  assert.ok(pkg.dependencies['expo-screen-capture']);
+  assert.ok(!appConfig.expo.plugins.includes('expo-screen-capture'));
+});
+
 test('readiness is blocked when dependencies are not installed even if config is valid', () => {
   const report = evaluateAndroidBuildReadiness({ packageJson: pkg, appConfig, easConfig: eas, dependenciesInstalled: false, lockfilePresent: false });
   assert.equal(report.ready, false);

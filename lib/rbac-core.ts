@@ -93,15 +93,15 @@ export type Scope = 'GLOBAL' | 'BRANCH' | 'DEPARTMENT' | 'NONE';
 
 /**
  * دامنهٔ دیدِ دادهٔ پرونده‌ها برای هر نقش.
- * - GLOBAL: همهٔ شعب (SUPER_ADMIN؛ و FINANCE فقط اگر شعبه‌ای به او تخصیص نیافته باشد — رفتار قبلی)
- * - BRANCH: همهٔ بخش‌های یک شعبه
+ * - GLOBAL: همهٔ شعب (فقط SUPER_ADMIN)
+ * - BRANCH: همهٔ بخش‌های یک شعبه (CONSULAR_ADMIN و FINANCE با consulateId معتبر)
  * - DEPARTMENT: یک بخش در یک شعبه (نیازمند هر دو؛ نبودِ هرکدام = بدون دسترسی)
- * - NONE: هیچ پروندهٔ کنسولی‌ای (IT، پشتیبانی، شهروند)
+ * - NONE: هیچ پروندهٔ کنسولی‌ای (IT، پشتیبانی، شهروند، و Finanz بدون consulateId)
  */
 export function roleScope(role: string, consulateId: string | null | undefined): Scope {
   if (role === 'SUPER_ADMIN') return 'GLOBAL';
   if (role === 'CONSULAR_ADMIN') return 'BRANCH';
-  if (role === 'FINANCE') return consulateId ? 'BRANCH' : 'GLOBAL';
+  if (role === 'FINANCE') return consulateId ? 'BRANCH' : 'NONE';
   if (role === 'DEPT_MANAGER' || role === 'OFFICER' || isSectionRole(role)) return 'DEPARTMENT';
   return 'NONE';
 }

@@ -9,7 +9,7 @@ import DocumentScan,{type ScanValue} from '@/components/face/DocumentScan';
 import {stepsFor,docFaceDecision,type FlowStep} from '@/lib/identity/flow-core';
 import {useI18n} from '@/components/i18n/I18nProvider';import LangSwitcher from '@/components/i18n/LangSwitcher';
 
-const EMPTY:any={fullName:'',fatherName:'',dateOfBirth:'',gender:'',residenceCountry:'',residenceCity:'',address:'',postalCode:'',phone:'',identityDocumentType:'',identityDocumentNumber:'',username:'',password:'',consent:false};
+const EMPTY:any={fullName:'',fatherName:'',dateOfBirth:'',gender:'',residenceCountry:'',residenceCity:'',address:'',postalCode:'',phone:'',identityDocumentType:'',identityDocumentNumber:'',username:'',password:'',confirmPassword:'',email:'',consent:false};
 const RED={color:'#b3261e'} as const;
 
 /**
@@ -64,7 +64,7 @@ export default function Signup(){
    // حساب ساخته شد (نشست برقرار است)؛ اسکن مدرک همین‌جا با رمزنگاری ذخیره و برای بررسی کارمند ارسال می‌شود.
    // اگر ارسال نشد، کاربر در پورتال از «مدارک هویتی من» دوباره بارگذاری می‌کند.
    try{const fd=new FormData();fd.set('file',scan!.file);fd.set('documentType',body().identityDocumentType);fd.set('side','FRONT');await fetch('/api/account/identity-docs',{method:'POST',body:fd})}catch{}
-   setBusy(false);r.push(d.redirect||'/account');return}
+   setBusy(false);r.push(d.redirect||'/email-verification');return}
   setBusy(false);setE(t(d.error));if(d.fields)setFe(Object.fromEntries(Object.entries(d.fields).map(([k,m])=>[k,t(String(m))])));
   if(d.fields?.doc){setScan(null);setStep('DOCUMENT')}
   else if(d.fields?.live||/زنده/.test(d.error||'')||x.status===400&&!d.fields)setLive(null)}
@@ -109,7 +109,8 @@ export default function Signup(){
     {track==='AFGHAN'
      ?<label>{t(LABELS.identityDocumentType)} {mark}<select required value={f.identityDocumentType} onChange={ev=>set('identityDocumentType',ev.target.value)}><option value="">{t('انتخاب…')}</option><option value="TAZKIRA">{t('تذکره')}</option><option value="PASSPORT">{t('پاسپورت')}</option><option value="AMAYESH">{t('کارت آمایش')}</option></select>{fe.identityDocumentType&&<span className="fieldErr">{fe.identityDocumentType}</span>}</label>
      :<label>{t(LABELS.identityDocumentType)} {mark}<input value={t('پاسپورت (مدرک اصلی غیرافغان)')} readOnly aria-readonly="true"/></label>}
-    {inp('identityDocumentNumber','text','ltr')}{inp('username','text','ltr')}{inp('password','password','ltr')}</div>
+    {inp('identityDocumentNumber','text','ltr')}{inp('username','text','ltr')}{inp('email','email','ltr')}
+    {inp('password','password','ltr')}<label>{t('تکرار رمز عبور')} {mark}<input required type="password" dir="ltr" autoComplete="new-password" value={f.confirmPassword} onChange={ev=>set('confirmPassword',ev.target.value)} aria-invalid={!!fe.confirmPassword}/>{fe.confirmPassword&&<span className="fieldErr">{fe.confirmPassword}</span>}</label></div>
 
    {e&&<div className="errorBox" role="alert">{e}</div>}
    <button className="btn primary">{t('ادامه')}</button>

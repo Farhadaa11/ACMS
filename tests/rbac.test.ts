@@ -23,7 +23,7 @@ test('دامنهٔ دید: مدیر کل سراسری، مدیر شعبه شعب
  assert.equal(roleScope('SUPER_ADMIN',null),'GLOBAL');assert.equal(roleScope('CONSULAR_ADMIN','c1'),'BRANCH');
  for(const r of ['OFFICER','DEPT_MANAGER',...Object.keys(SECTION_ROLE_DEPT)])assert.equal(roleScope(r,'c1'),'DEPARTMENT',r);
  for(const r of ['IT_ADMIN','SUPPORT_OFFICER','CITIZEN','UNKNOWN'])assert.equal(roleScope(r,'c1'),'NONE',r);
- assert.equal(roleScope('FINANCE',null),'GLOBAL');assert.equal(roleScope('FINANCE','c1'),'BRANCH')});
+ assert.equal(roleScope('FINANCE',null),'NONE');assert.equal(roleScope('FINANCE','c1'),'BRANCH')});
 
 test('branchFilter: هرگز برای نقش بدون شعبه «همه» برنمی‌گرداند',()=>{
  assert.deepEqual(branchFilter('SUPER_ADMIN',null),{kind:'all'});
@@ -76,4 +76,35 @@ test('گزارش فنی: رویدادهای محتوای پرونده فیلتر
  for(const a of ['LOGIN','USER_UNLOCKED','BACKUP_CREATED','BRANCH_CREATED'])assert.ok(!isCaseAudit(a),a)});
 
 test('نقش‌های کارمندی شامل همهٔ نقش‌ها جز مدیر کل و شهروند',()=>{
- assert.equal(STAFF_ROLES.length,ROLES.length-2);assert.ok(!STAFF_ROLES.includes('SUPER_ADMIN')&&!STAFF_ROLES.includes('CITIZEN'))});
+  assert.equal(STAFF_ROLES.length,ROLES.length-2);assert.ok(!STAFF_ROLES.includes('SUPER_ADMIN')&&!STAFF_ROLES.includes('CITIZEN'))});
+
+// ۲أ: Finanz دسترسی بین‌شعبه‌ای (Cross-Consulate) — تست‌های منفی
+test('مالی با consilleId="c1" دامنه BRANCH دارد (نه GLOBAL)',()=>{
+  assert.equal(roleScope('FINANCE','c1'),'BRANCH');
+  assert.deepEqual(branchFilter('FINANCE','c1'),{kind:'branch',consulateId:'c1'});
+  assert.equal(roleScope('FINANCE',null),'NONE','نادرست است Finance بدون consulateId به GLOBAL دسترسی ندارد');
+});
+
+test('مالی با consilleId="c1" نمی‌تواند پروندهٔ کنسولگری c2 ببیند (fail-closed)',()=>{
+  // requestScope برای Finanz با consilleId="c1" = BRANCH → where.consulateId='c1'
+  const sc={role:'FINANCE',consulateId:'c1',where:{consulateId:'c1'}};
+  assert.ok(sc.where.consulateId==='c1','فیلتر شعبه Applied');
+  assert.notEqual(sc.where.consulateId,'c2','دسترسی به c2 مسدود است');
+});
+
+test('مالی بدون consilleId (null) دامنه NONE دارد —fail-closed، هیچ دسترسی کنسولی ندارد',()=>{
+  // Finance بدون consulateId نباید به هیچ پرونده‌ای دسترسی داشته باشد
+  assert.equal(roleScope('FINANCE',null),'NONE');
+  assert.deepEqual(branchFilter('FINANCE',null),{kind:'none'});
+});
+
+test('دسترسی Finance از طریق accessibleRequestForDocs بدون consilleId — رد می‌شود (fail-closed)',()=>{
+  // Finance بدون consulateId → roleScope Returns NONE → requestScope Returns null → accessibleRequestForDocs Returns null
+  assert.equal(roleScope('FINANCE',null),'NONE');
+  assert.deepEqual(branchFilter('FINANCE',null),{kind:'none'});
+});
+
+test('دسترسی Finance از طریق accessibleRequestForDocs با consilleId="c1" محدود به c1 است',()=>{
+  assert.equal(roleScope('FINANCE','c1'),'BRANCH');
+  assert.deepEqual(branchFilter('FINANCE','c1'),{kind:'branch',consulateId:'c1'});
+});

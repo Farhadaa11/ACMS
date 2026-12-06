@@ -31,4 +31,9 @@ test('origin.ts imports safeApiPath (regression: missing import broke every API 
   const fs = require('node:fs'); const path = require('node:path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'src/lib/api/origin.ts'), 'utf8');
   assert.match(src, /import \{ safeApiPath \} from '\.\/apiPathGuard\.mjs'/);
+  assert.match(src, /export function signupUrl\(\): string/);
+  assert.match(src, /return `\$\{baseUrl\}\/signup`/);
+  const login = fs.readFileSync(path.join(__dirname, '..', 'app/login.tsx'), 'utf8');
+  assert.match(login, /Linking\.openURL\(signupUrl\(\)\)/);
+  assert.match(login, /mobileLogin\(username, password\)/);
 });

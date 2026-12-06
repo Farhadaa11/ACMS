@@ -158,6 +158,43 @@ test('MFA: قبل از کد هیچ توکنی نیست؛ کد درست توکن 
   assert.equal((await handleMfaVerify(L.d, req({ challengeId: cid, code: '123456' }))).body.code, 'MFA_CHALLENGE_EXPIRED');
   assert.equal(L.store.rows.length, 1);
 });
+test('OTP login binds the backend verification challenge to the mobile session challenge', async () => {
+  const L = login({ creds: { status: 'MFA_REQUIRED', user: { id: 'u1', role: 'CITIZEN' } } });
+  let credentialChallenge = '';
+  let verificationChallenge = '';
+  L.d.web.verifyCredentials = async (input) => {
+    credentialChallenge = input.challengeId;
+    assert.equal(input.ip, '1.2.3.4');
+    return { status: 'MFA_REQUIRED', user: { id: 'u1', role: 'CITIZEN' } };
+  };
+  L.d.web.verifyMfa = async (_userId, _code, challengeId) => {
+    verificationChallenge = challengeId;
+    return 'OK';
+  };
+  const started = await handleLogin(L.d, req({ username: 'x', password: 'y', ...DEV }));
+  assert.equal(started.http, 200);
+  assert.equal(started.body.mfaRequired, true);
+  assert.equal(started.body.challengeId, credentialChallenge);
+  assert.equal(L.store.rows.length, 0);
+  const verified = await handleMfaVerify(L.d, req({ challengeId: credentialChallenge, code: '123456' }));
+  assert.equal(verified.http, 200);
+  assert.equal(verificationChallenge, credentialChallenge);
+  assert.ok(verified.body.accessToken);
+});
+test('required verification setup and code delivery failures never issue a challenge or session', async () => {
+  for (const [status, http, code] of [
+    ['MFA_SETUP_REQUIRED', 403, 'MFA_SETUP_REQUIRED'],
+    ['MFA_RATE_LIMITED', 429, 'RATE_LIMITED'],
+    ['MFA_DELIVERY_FAILED', 503, 'MFA_DELIVERY_FAILED'],
+  ] as const) {
+    const L = login({ creds: { status, user: { id: 'u1', role: 'CITIZEN' } } });
+    const result = await handleLogin(L.d, req({ username: 'x', password: 'y', ...DEV }));
+    assert.deepEqual([result.http, result.body.code], [http, code]);
+    assert.equal(result.body.accessToken, undefined);
+    assert.equal(L.store.rows.length, 0);
+    assert.equal(L.challenges.m.size, 0);
+  }
+});
 test('MFA: ۵ کد غلط ⇒ چالش می‌سوزد حتی با کد درست بعدی؛ انقضای زمانی؛ چالش ساختگی', async () => {
   const L = login({ creds: { status: 'MFA_REQUIRED', user: { id: 'u1', role: 'CITIZEN' } }, mfa: 'INVALID' });
   const cid = String((await handleLogin(L.d, req({ username: 'x', password: 'y', ...DEV }))).body.challengeId);

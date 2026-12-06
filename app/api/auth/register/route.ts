@@ -1,10 +1,11 @@
 import {NextRequest,NextResponse} from 'next/server';import bcrypt from 'bcryptjs';
 import {sealField,openField,idHash,dupWhere,CTX} from '@/lib/field-crypto';
-import {db} from '@/lib/db';import {createSession,audit} from '@/lib/auth';import {clientIp} from '@/lib/ratelimit';import {rateLimitShared} from '@/lib/ratelimit-shared';
+import {db} from '@/lib/db';import {audit} from '@/lib/auth';import {clientIp} from '@/lib/ratelimit';import {rateLimitShared} from '@/lib/ratelimit-shared';
 import {validateSignup} from '@/lib/validation/profile';import {portalHome} from '@/lib/portal-core';
 import {validDescriptor} from '@/lib/face/core';import {runFinal,STAGES} from '@/lib/face/challenge-session';import {prismaStore,ctxFor,saveEvidence} from '@/lib/face/session-store';import {failResponse,REVIEW_MSG} from '@/lib/face/http';
 import {parseDataUrl,prepareFace,discard,faceData} from '@/lib/face/store';
 import {docFaceDecision} from '@/lib/identity/flow-core';
+import {startEmailVerification} from '@/lib/email-verification';
 export const dynamic='force-dynamic';export const runtime='nodejs';
 const err=(m:string,s=400,fields?:any)=>NextResponse.json({error:m,fields},{status:s});
 /** ثبت‌نام شهروند: همهٔ فیلدها اجباری + عکس ۳×۴ + تأیید زندهٔ چهره + رضایت‌نامهٔ بیومتریک. هیچ حسابی بدون این‌ها ساخته نمی‌شود. */
@@ -32,17 +33,29 @@ export async function POST(req:NextRequest){
  const d=v.data;
  if(await db.user.findUnique({where:{username:d.username},select:{id:true}}))return err('این نام کاربری قبلاً ثبت شده است.',409,{username:'قبلاً ثبت شده است.'});
  if(await db.applicantProfile.findFirst({where:dupWhere(d.identityDocumentType,d.identityDocumentNumber),select:{id:true}}))return err('برای این مدرک هویتی قبلاً حساب ساخته شده است.',409,{identityDocumentNumber:'قبلاً ثبت شده است.'});
+ if(await db.user.findUnique({where:{email:d.email},select:{id:true}}))return err('این ایمیل قبلاً ثبت شده است.',409,{email:'قبلاً ثبت شده است.'});
  const f=await prepareFace(photo,b.photoDescriptor);if(!f.ok)return err(f.error,400,{photo:f.error});
  const fin=await runFinal(prismaStore,ch.id,ctxFor(b.photoDescriptor));
  if(!fin.ok){await discard(f.prep);return failResponse(fin)}
- const ev=await saveEvidence(fin.row,fin.report,{userId:null});
- if(fin.outcome==='REVIEW'){await discard(f.prep);return err(REVIEW_MSG,403,{live:'ارجاع به بررسی انسانی.'})}
- try{
+  const ev=await saveEvidence(fin.row,fin.report,{userId:null});
+  if(fin.outcome==='REVIEW'){
+    const u=await db.$transaction(async tx=>{
+      const nu=await tx.user.create({data:{username:d.username,fullName:d.fullName,phone:d.phone,email:d.email,passwordHash:await bcrypt.hash(d.password,12),role:'CITIZEN',active:false,faceReviewStatus:'PENDING',faceReviewAt:new Date(),faceReviewReason:'REVIEW',
+       applicantProfile:{create:{fatherName:d.fatherName,nationality:d.nationality,residenceCountry:d.residenceCountry,residenceCity:d.residenceCity,address:d.address,postalCode:d.postalCode,dateOfBirth:new Date(d.dateOfBirth+'T00:00:00Z'),gender:d.gender,identityDocumentType:d.identityDocumentType,identityDocumentNumber:sealField(d.identityDocumentNumber,CTX.profileId),identityDocumentHash:idHash(d.identityDocumentType,d.identityDocumentNumber)}},
+       faceProfile:{create:faceData(f.prep,null)}}});
+      await tx.biometricEvidence.update({where:{id:ev.id},data:{userId:nu.id}});
+      await tx.supportTicket.create({data:{subject:'بررسی هویتی چهره ثبت‌نام',description:'تأیید خودکار چهره در ثبت‌نام قطعی نشده و به بررسی انسانی نیاز دارد.',reporterId:nu.id,assigneeId:null,affectedUserId:nu.id,status:'OPEN',priority:'NORMAL'}});
+      return nu});
+    await audit(u.id,'CITIZEN_REGISTER_FACE_REVIEW','EMAIL','track='+d.track+';median='+fin.report.match!.median.toFixed(3)+docNote);
+    return NextResponse.json({ok:true,status:'pending_review',message:'ثبت‌نام در انتظار تأیید انسانی چهره است.',redirect:'/email-verification'},{status:201})
+  }
+  try{
   const passwordHash=await bcrypt.hash(d.password,12);
-  const u=await db.$transaction(async tx=>{const nu=await tx.user.create({data:{username:d.username,fullName:d.fullName,phone:d.phone,passwordHash,role:'CITIZEN',
+  const u=await db.$transaction(async tx=>{const nu=await tx.user.create({data:{username:d.username,fullName:d.fullName,phone:d.phone,email:d.email,passwordHash,role:'CITIZEN',active:false,
    applicantProfile:{create:{fatherName:d.fatherName,nationality:d.nationality,residenceCountry:d.residenceCountry,residenceCity:d.residenceCity,address:d.address,postalCode:d.postalCode,dateOfBirth:new Date(d.dateOfBirth+'T00:00:00Z'),gender:d.gender,identityDocumentType:d.identityDocumentType,identityDocumentNumber:sealField(d.identityDocumentNumber,CTX.profileId),identityDocumentHash:idHash(d.identityDocumentType,d.identityDocumentNumber)}},
    faceProfile:{create:faceData(f.prep,null)}}});
    await tx.biometricEvidence.update({where:{id:ev.id},data:{userId:nu.id}});return nu});
-  await createSession({id:u.id,username:u.username,fullName:u.fullName,role:u.role});await audit(u.id,'CITIZEN_REGISTERED','FACE','track='+d.track+';median='+fin.report.match!.median.toFixed(3)+docNote);
-  return NextResponse.json({ok:true,redirect:portalHome(d.nationality)},{status:201})}
+  const challenge=await startEmailVerification(d.email,ip);
+  await audit(u.id,'CITIZEN_PENDING_EMAIL','EMAIL','track='+d.track+';median='+fin.report.match!.median.toFixed(3)+docNote);
+  return NextResponse.json({ok:true,status:'pending_email',challengeId:challenge.ok?challenge.challengeId:undefined,maskedEmail:challenge.ok?challenge.maskedEmail:undefined,redirect:'/email-verification'},{status:201})}
  catch(e:any){await discard(f.prep);return err(e?.code==='P2002'?'این نام کاربری یا مدرک قبلاً ثبت شده است.':'ثبت‌نام انجام نشد؛ دوباره تلاش کنید.',e?.code==='P2002'?409:500)}}

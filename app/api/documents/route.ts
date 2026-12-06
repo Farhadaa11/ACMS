@@ -1,7 +1,8 @@
 import {DOC_CATEGORIES,checklist,readiness,categoryVisibleTo} from '@/lib/service-docs-core';import {NextRequest,NextResponse} from 'next/server';import {z} from 'zod';import {db} from '@/lib/db';import {getSession,audit} from '@/lib/auth';import {accessibleRequest,accessibleRequestForDocs,hasPerm} from '@/lib/access';import {saveEncrypted,sha} from '@/lib/docs';import {prepareUpload} from '@/lib/upload-guard';import {rateLimitShared} from '@/lib/ratelimit-shared';import {recordSecurityEvent} from '@/lib/security-events';
 import {createVersionedDocument,MAX_DOCS_PER_REQUEST,type DocClient} from '@/lib/document-version';import {isSerializationConflict} from '@/lib/tx-retry';import {removeStored} from '@/lib/docs';
 export const runtime='nodejs';
-const CATS=[...DOC_CATEGORIES] as string[]; // FACE_CAPTURE در DOC_CATEGORIES نیست؛ فقط سامانه می‌سازدconst err=(m:string,s:number)=>NextResponse.json({error:m},{status:s});
+const CATS=[...DOC_CATEGORIES] as string[]; // FACE_CAPTURE در DOC_CATEGORIES نیست؛ فقط سامانه می‌سازد
+const err=(m:string,s:number)=>NextResponse.json({error:m},{status:s});
 export async function GET(req:NextRequest){const s=await getSession();if(!s)return err('ابتدا وارد شوید.',401);const rid=req.nextUrl.searchParams.get('requestId')||'';
  const r=await accessibleRequestForDocs(s,rid);if(!r)return err('پرونده یافت نشد یا دسترسی ندارید.',404);
  const docsAll=await db.document.findMany({where:{requestId:rid},select:{id:true,originalName:true,mimeType:true,size:true,category:true,version:true,status:true,reviewNote:true,scan:true,createdAt:true},orderBy:[{category:'asc'},{version:'desc'}]});

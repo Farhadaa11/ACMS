@@ -25,6 +25,14 @@ export function parseCaseProgress(value) {
     missingDocKeys.add(key);
     return { category: item.category, label: item.label, state: item.state };
   });
+  if (v.events !== undefined && (!Array.isArray(v.events) || v.events.length > 50)) throw new Error('فهرست رویدادهای پرونده نامعتبر است.');
+  const events = (v.events ?? []).map(item => {
+    if (!item || typeof item !== 'object' || !safeDisplayText(item.status, 80) || !item.status.trim()
+      || !safeDisplayText(item.createdAt, 40) || !Number.isFinite(Date.parse(item.createdAt))) {
+      throw new Error('رویداد وضعیت پرونده نامعتبر است.');
+    }
+    return { status: item.status, createdAt: item.createdAt };
+  });
   if (v.pdfs !== undefined && (!Array.isArray(v.pdfs) || v.pdfs.length > 20)) throw new Error('فهرست اسناد قابل دریافت نامعتبر است.');
   const pdfKeys = new Set();
   const pdfs = (v.pdfs ?? []).map(item => {
@@ -34,5 +42,5 @@ export function parseCaseProgress(value) {
     pdfKeys.add(key);
     return { key: item.key, label: item.label, href: safeDocumentPath(item.href) };
   });
-  return { ...v, missingDocs, pdfs };
+  return { ...v, missingDocs, events, pdfs };
 }

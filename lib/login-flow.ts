@@ -43,7 +43,14 @@ export async function afterFactors(user:U,ip:string|null,method:string,mfaDone=f
   if(m==='VERIFY')return{code:200,body:{ok:true,mfaRequired:true,challenge:await signStepToken('mfa',user.id,method)}};
   if(m==='ENROLL')return{code:200,body:{ok:true,mfaEnrollRequired:true,enrollToken:await signStepToken('mfa-enroll',user.id,method)}};
  }
- const need=await faceRequirement(user);
- if(need==='BLOCK')return{code:403,body:{error:'برای ورود باید عکس ۳×۴ شما در سامانه ثبت شده باشد. با مدیر شعبه یا مدیر سامانه تماس بگیرید.'}};
- if(need==='VERIFY'){const c=await newChallenge('LOGIN',user.id,ip,method);return{code:200,body:{ok:true,faceRequired:true,challengeId:c.id,steps:c.steps,voiceCode:c.voiceCode,expiresAt:c.expiresAt}}}
- await finishLogin(user,method);return{code:200,body:{ok:true,role:user.role,redirect:await homeOf(user)}}}
+  // WebAuthn requirement: if user has a registered passkey, require passkey assertion (does not bypass MFA or face).
+  const hasPasskey = !!(await db.webAuthnCredential.findFirst({ where: { userId: user.id, revokedAt: null }, select: { id: true } }));
+  if (hasPasskey) {
+    const ch = await (await import('./webauthn/core')).generateChallenge();
+    const row = await (await import('./webauthn/core')).storeChallenge({ userId: user.id, type: 'authentication', challenge: ch, ipAddress: ip });
+    return { code: 200, body: { ok: true, webauthnRequired: true, challengeId: row.id, challenge: ch } };
+  }
+  const need=await faceRequirement(user);
+  if(need==='BLOCK')return{code:403,body:{error:'برای ورود باید عکس ۳×۴ شما در سامانه ثبت شده باشد. با مدیر شعبه یا مدیر سامانه تماس بگیرید.'}};
+  if(need==='VERIFY'){const c=await newChallenge('LOGIN',user.id,ip,method);return{code:200,body:{ok:true,faceRequired:true,challengeId:c.id,steps:c.steps,voiceCode:c.voiceCode,expiresAt:c.expiresAt}}}
+  await finishLogin(user,method);return{code:200,body:{ok:true,role:user.role,redirect:await homeOf(user)}}}

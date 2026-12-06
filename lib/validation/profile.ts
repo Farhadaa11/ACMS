@@ -33,7 +33,7 @@ export function validateProfile(input:any,now=new Date()):Result<Profile>{
 export const validUsername=(v:string)=>/^[a-z0-9_.]{3,40}$/.test(v);
 export const validPassword=(v:string)=>typeof v==='string'&&v.length>=10&&v.length<=128&&/[A-Za-z]/.test(v)&&/[0-9]/.test(v);
 
-export type Signup=Profile&{username:string;password:string;consent:true};
+export type Signup=Profile&{username:string;password:string;email:string;confirmPassword:string;consent:true};
 /** ثبت‌نام شهروند = پروفایل کامل + نام کاربری + رمز + رضایت‌نامهٔ بیومتریک. (عکس و چهره جداگانه در مسیر چهره بررسی می‌شود.) */
 export type SignupOpts={requireTrack?:boolean};
 export function validateSignup(input:any,now=new Date(),opts:SignupOpts={}):Result<Signup&{track?:SignupTrack}>{
@@ -48,10 +48,16 @@ export function validateSignup(input:any,now=new Date(),opts:SignupOpts={}):Resu
  // خطای مسیر/تابعیت اول می‌آید تا علت اصلی (نه خطای مدرک ناشی از آن) به کاربر نشان داده شود؛ خطاهای دیگر پروفایل بعد از آن.
  if(!base.ok)for(const [k,m] of Object.entries(base.errors))if(!(k in e))e[k]=m;
  const username=s(i.username).toLowerCase(),password=typeof i.password==='string'?i.password:'';
+ const email=s(i.email).toLowerCase(),confirmPassword=typeof i.confirmPassword==='string'?i.confirmPassword:'';
  if(!username)e.username='«نام کاربری» الزامی است.';else if(!validUsername(username))e.username='«نام کاربری» فقط حروف کوچک انگلیسی، رقم، _ و . (۳ تا ۴۰ نویسه).';
  if(!password)e.password='«رمز عبور» الزامی است.';else if(!validPassword(password))e.password='رمز عبور حداقل ۱۰ نویسه و شامل حرف و عدد باشد.';
+ const emailVerificationRequested=Object.prototype.hasOwnProperty.call(i,'email')||Object.prototype.hasOwnProperty.call(i,'confirmPassword');
+ if(emailVerificationRequested){
+  if(!email)e.email='«ایمیل» الزامی است.';else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)e.email='«ایمیل» معتبر نیست.';
+  if(confirmPassword!==password)e.confirmPassword='تکرار رمز عبور باید با رمز عبور یکسان باشد.';
+ }
  if(i.consent!==true)e.consent='تأیید «رضایت‌نامهٔ داده‌های بیومتریک» الزامی است.';
- return fin({...(base.ok?base.data:({} as Profile)),username,password,consent:true as const,...(isTrack(track)?{track}:{})},e)}
+ return fin({...(base.ok?base.data:({} as Profile)),username,password,email,confirmPassword,consent:true as const,...(isTrack(track)?{track}:{})},e)}
 
 export type StaffNew={username:string;fullName:string;phone:string;employeeNo:string;jobTitle:string;password:string;consent:true};
 /** فیلدهای ثابت کارمند جدید (نقش/شعبه/بخش را validateAssignment در rbac-core می‌سنجد). */

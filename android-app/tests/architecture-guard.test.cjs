@@ -33,7 +33,7 @@ test('cache is cleared when a session ends', () => {
 });
 test('five primary tabs; no dead routes', () => {
   const layout = fs.readFileSync(path.join(root, 'app/(tabs)/_layout.tsx'), 'utf8');
-  const names = [...layout.matchAll(/Tabs\.Screen name="(\w+)"/g)].map((m) => m[1]);
+  const names = [...layout.matchAll(/Tabs\.Screen name="([\w-]+)"/g)].map((m) => m[1]);
   for (const n of names) assert.ok(fs.existsSync(path.join(root, 'app/(tabs)', `${n}.tsx`)), `tab ${n} has no screen`);
   for (const f of fs.readdirSync(path.join(root, 'app/(tabs)'))) if (f !== '_layout.tsx') assert.ok(names.includes(f.replace('.tsx', '')), `screen ${f} is not registered`);
   assert.equal([...layout.matchAll(/Tabs\.Screen name="\w+" options=\{\{ title/g)].length, 5);

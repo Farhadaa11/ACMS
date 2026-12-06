@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import * as Crypto from 'expo-crypto';
 import { View, Text, TextInput, StyleSheet, Switch, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '../../src/ui/Screen';
@@ -6,7 +7,9 @@ import { ACMSButton } from '../../src/ui/ACMSButton';
 import { ErrorState } from '../../src/ui/ErrorState';
 import { SkeletonList } from '../../src/ui/Skeleton';
 import { Stepper } from '../../src/ui/Stepper';
-import { color, radius, type, dir, rowDir, MIN_TOUCH } from '../../src/ui/theme';
+import { ServiceCard } from '../../src/ui/ServiceCard';
+import { Emblem } from '../../src/components/branding';
+import { color, radius, type, dir, rowDir, MIN_TOUCH, branding } from '../../src/ui/theme';
 import { useLang } from '../../src/lib/i18n/LanguageProvider';
 import { useServices } from '../../src/lib/state/queries';
 import { parseServiceFormSchema, type ConsularService, type FormField } from '../../src/lib/api/serviceCatalog';
@@ -35,7 +38,6 @@ function FieldInput({ field, value, error, rtl, onChange }: { field: FormField; 
 function ServiceDetail({ service, rtl, onBack }: { service: ConsularService; rtl: boolean; onBack: () => void }) {
   const fields = useMemo(() => parseServiceFormSchema(service.formSchema), [service]);
   const pages = useMemo(() => chunkFields(fields, FIELDS_PER_STEP) as FormField[][], [fields]);
-  // 0 = information, 1..n = form pages, n+1 = review
   const steps = ['اطلاعات خدمت', ...pages.map((_, i) => `اطلاعات درخواست ${(i + 1).toLocaleString('fa-IR')}`), 'بررسی'];
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -43,6 +45,7 @@ function ServiceDetail({ service, rtl, onBack }: { service: ConsularService; rtl
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<{ trackingCode: string; requestId: string; fee?: number } | null>(null);
+  const idempotencyKey = useRef<string | null>(null);
   const set = (k: string, v: unknown) => { setValues((o) => ({ ...o, [k]: v })); setErrors((o) => { const n = { ...o }; delete n[k]; return n; }); };
   const isForm = step >= 1 && step <= pages.length;
   const isReview = step === steps.length - 1 && steps.length > 1;
@@ -63,8 +66,10 @@ function ServiceDetail({ service, rtl, onBack }: { service: ConsularService; rtl
     setSubmitting(true); setNotice('');
     try {
       const draft = buildRequestDraft(service.id, values, fields);
-      const result = await createApplication(draft);
+      idempotencyKey.current ??= Crypto.randomUUID();
+      const result = await createApplication({ ...draft, idempotencyKey: idempotencyKey.current });
       setSubmitted(result);
+      idempotencyKey.current = null;
       await deleteServiceDraft(service.id).catch(() => {});
       setNotice('درخواست با موفقیت در سامانه ثبت شد. کد پیگیری را نگه دارید.');
     } catch (e) {
@@ -77,8 +82,13 @@ function ServiceDetail({ service, rtl, onBack }: { service: ConsularService; rtl
   return <View style={{ gap: 12 }}>
     <Pressable accessibilityRole="button" onPress={onBack} style={s.back} hitSlop={8}><Ionicons name={rtl ? 'arrow-forward' : 'arrow-back'} size={20} color={color.brand} /><Text style={s.backText}>همه خدمات</Text></Pressable>
     <View style={s.card}>
-      <Text style={[s.title, dir(rtl)]}>{service.title}</Text>
-      <Text style={[s.code, dir(false)]}>{service.code}</Text>
+      <View style={s.serviceHeader}>
+        <Emblem size={branding.emblem.defaultSize} accessibilityLabel="نشان رسمی افغانستان" />
+        <View style={s.serviceTitleContainer}>
+          <Text style={[s.title, dir(rtl)]}>{service.title}</Text>
+          <Text style={[s.code, dir(false)]}>{service.code}</Text>
+        </View>
+      </View>
       {steps.length > 1 ? <Stepper steps={steps} current={step} /> : null}
     </View>
     {step === 0 ? <View style={s.card}>
@@ -122,34 +132,26 @@ export default function Services() {
   return <Screen title={t('actionServices')} subtitle={selected ? undefined : 'فهرست خدمات از سامانه ACMS'} refreshing={services.status === 'refreshing'} onRefresh={() => void services.refresh()}>
     {selected ? <ServiceDetail service={selected} rtl={rtl} onBack={() => setSelected(null)} /> : <>
       <View style={[s.searchBox, rowDir(rtl)]}><Ionicons name="search-outline" size={18} color={color.inkMute} /><TextInput value={q} onChangeText={setQ} placeholder={t('searchServices')} accessibilityLabel={t('searchServices')} returnKeyType="search" style={[s.searchInput, dir(rtl)]} /></View>
-      <View style={[s.chips, rowDir(rtl)]}>
-        {([['ALL', 'همه'], ['AFGHAN', 'اتباع افغانستان'], ['NON_AFGHAN', 'اتباع خارجی']] as const).map(([k, label]) =>
-          <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: audience === k }} onPress={() => setAudience(k)} style={[s.chip, audience === k && s.chipOn]}><Text style={[s.chipText, audience === k && { color: color.onBrand }]}>{label}</Text></Pressable>)}
-      </View>
+      <View style={[s.chips, rowDir(rtl)]}>{([['ALL', 'همه'], ['AFGHAN', 'اتباع افغانستان'], ['NON_AFGHAN', 'اتباع خارجی']] as const).map(([k, label]) =>
+        <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: audience === k }} onPress={() => setAudience(k)} style={[s.chip, audience === k && s.chipOn]}><Text style={[s.chipText, audience === k && { color: color.onBrand }]}>{label}</Text></Pressable>)}</View>
       {services.status === 'loading' ? <SkeletonList rows={4} /> : null}
       {services.status === 'error' && services.error ? <ErrorState error={services.error} onRetry={() => void services.reload()} retryLabel={t('retry')} /> : null}
       {services.status !== 'loading' && services.data && list.length === 0 ? <View style={s.card}><Text style={[s.h, dir(rtl)]}>خدمتی پیدا نشد</Text><Text style={[s.small, dir(rtl)]}>عبارت جستجو یا فیلتر را تغییر دهید.</Text></View> : null}
-      {list.map((it) => <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={it.title} onPress={() => setSelected(it)} android_ripple={{ color: color.brandTint }} style={({ pressed }) => [s.item, pressed && { backgroundColor: color.surfaceAlt }]}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={[s.itemTitle, dir(rtl)]} numberOfLines={2}>{it.title}</Text>
-          {it.description ? <Text style={[s.small, dir(rtl)]} numberOfLines={2}>{it.description}</Text> : null}
-          <Text style={[s.itemMeta, dir(rtl)]}>{typeof it.fee === 'number' ? `هزینه: ${it.fee.toLocaleString('fa-IR')}` : ''}{typeof it.fee === 'number' && it.estimatedDays ? ' · ' : ''}{it.estimatedDays ? `${it.estimatedDays.toLocaleString('fa-IR')} روز` : ''}</Text>
-        </View>
-        <Ionicons name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={color.inkMute} />
-      </Pressable>)}
+      {list.map((it) => <ServiceCard key={it.id} title={it.title} subtitle={it.description ?? undefined} iconName="document-text-outline" fee={typeof it.fee === 'number' ? it.fee : undefined} days={it.estimatedDays} onPress={() => setSelected(it)} />)}
     </>}
   </Screen>;
 }
 const s = StyleSheet.create({
   searchBox: { alignItems: 'center', gap: 8, backgroundColor: color.surface, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, paddingHorizontal: 14, minHeight: MIN_TOUCH }, searchInput: { flex: 1, ...type.body, color: color.ink, minHeight: MIN_TOUCH },
   chips: { gap: 8, flexWrap: 'wrap' }, chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, justifyContent: 'center' }, chipOn: { backgroundColor: color.brand, borderColor: color.brand }, chipText: { ...type.small, color: color.inkSoft, fontWeight: '700' },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 16, minHeight: MIN_TOUCH + 16 }, itemTitle: { ...type.heading, color: color.ink }, itemMeta: { ...type.caption, color: color.brand },
-  card: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 16, gap: 12 }, title: { ...type.title, color: color.ink }, code: { ...type.caption, color: color.inkMute }, h: { ...type.heading, color: color.ink },
+  card: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 16, gap: 12 },
+  serviceHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 }, serviceTitleContainer: { flex: 1 }, title: { ...type.title, color: color.ink }, code: { ...type.caption, color: color.inkMute }, h: { ...type.heading, color: color.ink },
   body: { ...type.body, color: color.inkSoft }, small: { ...type.small, color: color.inkMute }, notice: { ...type.small, color: color.lapis },
   meta: { gap: 10 }, metaBox: { flex: 1, backgroundColor: color.surfaceAlt, borderRadius: radius.md, padding: 12, gap: 2 }, metaLabel: { ...type.caption, color: color.inkMute }, metaValue: { ...type.heading, color: color.ink },
   field: { gap: 6 }, label: { ...type.small, color: color.ink, fontWeight: '700' }, switchRow: { alignItems: 'center', gap: 12, minHeight: MIN_TOUCH },
   input: { minHeight: MIN_TOUCH, borderWidth: 1, borderColor: color.line, backgroundColor: color.surfaceAlt, borderRadius: radius.md, paddingHorizontal: 12, color: color.ink, ...type.body }, inputError: { borderColor: color.danger }, multiline: { minHeight: 100, textAlignVertical: 'top', paddingTop: 12 },
   options: { flexWrap: 'wrap', gap: 8 }, option: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, justifyContent: 'center' }, optionOn: { backgroundColor: color.brand, borderColor: color.brand }, optionText: { ...type.small, color: color.inkSoft },
   error: { ...type.small, color: color.danger }, nav: { gap: 10 }, reviewRow: { gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line, paddingVertical: 6 }, reviewVal: { ...type.small, color: color.ink, fontWeight: '700', maxWidth: '55%' },
+  successBox: { backgroundColor: color.brandTint, borderRadius: radius.md, padding: 14, gap: 6 }, tracking: { ...type.heading, color: color.brand, fontVariant: ['tabular-nums'] },
   back: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH }, backText: { ...type.heading, color: color.brand },
 });

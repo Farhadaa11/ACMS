@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { tone, radius, type, type ToneName } from './theme';
+import { tone, radius, type, type ToneName, focusRing } from './theme';
 /** Status pill. Colour is never the only signal: the label always carries the status text. */
 export function StatusBadge({ label, toneName = 'neutral' }: { label: string; toneName?: ToneName }) {
   const t = tone[toneName];

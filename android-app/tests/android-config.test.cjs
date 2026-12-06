@@ -21,8 +21,8 @@ test('iOS is configured alongside Android and has its own scripts', () => {
   assert.match(pkg.scripts['build:ios:production'], /--platform ios --profile production/);
 });
 
-test('Android Expo plugins are present', () => {
-  for (const name of ['expo-router', 'expo-secure-store', 'expo-local-authentication', 'expo-screen-capture']) {
+test('Android Expo config plugins are present', () => {
+  for (const name of ['expo-router', 'expo-secure-store', 'expo-local-authentication']) {
     // a plugin may be a plain string or [name, options]
     assert.ok(expo.plugins.some((p) => (Array.isArray(p) ? p[0] : p) === name), `Missing plugin ${name}`);
   }

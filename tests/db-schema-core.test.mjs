@@ -10,8 +10,8 @@ const asActual = () => ({
   indexes: expectedIndexes(models).map((x) => ({ ...x })),
 });
 
-test('schema parse: 67 models (incl. PassportFamilyMemberApplication), every model has an id column', () => {
-  assert.equal(models.size, 67);
+test('schema parse: 73 models (incl. PassportFamilyMemberApplication), every model has an id column', () => {
+  assert.equal(models.size, 73);
   assert.ok(models.has('PassportFamilyMemberApplication'), 'PostgreSQL schema must include the passport family member table');
   for (const m of models.values()) assert.ok(m.idColumns?.length, m.name);
 });

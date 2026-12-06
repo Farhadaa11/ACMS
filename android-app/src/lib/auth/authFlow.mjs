@@ -13,15 +13,28 @@ export function classifyAuthFailure(status, json) {
   if (status === 423 || code === 'ACCOUNT_LOCKED') return 'ACCOUNT_LOCKED';
   if (status === 429 || code === 'RATE_LIMITED') return 'RATE_LIMITED';
   if (status === 403 && code === 'ROLE_NOT_ALLOWED') return 'ROLE_NOT_ALLOWED';
+  if (code === 'MFA_SETUP_REQUIRED') return 'MFA_SETUP_REQUIRED';
+  if (code === 'MFA_DELIVERY_FAILED') return 'MFA_DELIVERY_FAILED';
   if (code === 'MFA_CHALLENGE_EXPIRED') return 'MFA_CHALLENGE_EXPIRED';
   if (code === 'MFA_INVALID') return 'MFA_INVALID';
   if ([400, 401, 403].includes(status)) return 'INVALID_CREDENTIALS';
   return 'SERVER_ERROR';
 }
 
-/** Login response: tokens, or an MFA challenge with NO tokens. Anything ambiguous is invalid (fail closed). */
+/** Login response: tokens, or an MFA challenge with NO tokens, or a face-required challenge with NO tokens. Anything ambiguous is invalid (fail closed). */
 export function parseLoginResponse(json) {
   if (!json || typeof json !== 'object' || Array.isArray(json)) return { kind: 'invalid' };
+  if (json.faceRequired === true) {
+    if ('accessToken' in json || 'refreshToken' in json) return { kind: 'invalid' };
+    if (typeof json.challengeId !== 'string' || !CHALLENGE_ID.test(json.challengeId)) return { kind: 'invalid' };
+    return {
+      kind: 'face-required',
+      challengeId: json.challengeId,
+      steps: Array.isArray(json.steps) ? json.steps : [],
+      voiceCode: typeof json.voiceCode === 'string' ? json.voiceCode : '',
+      expiresAt: typeof json.expiresAt === 'string' ? json.expiresAt : '',
+    };
+  }
   if (json.mfaRequired === true) {
     if ('accessToken' in json || 'refreshToken' in json) return { kind: 'invalid' };
     if (typeof json.challengeId !== 'string' || !CHALLENGE_ID.test(json.challengeId)) return { kind: 'invalid' };

@@ -1,5 +1,4 @@
-// Mobile auth adapter: reuses existing web credential policy primitives.
-// OTP-required and temporary-password accounts stay blocked until their mobile flows are integrated.
+// Mobile auth adapter: reuses the central web credential, lock, and OTP policies.
 import { createHmac, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { db } from '@/lib/db';
@@ -11,7 +10,7 @@ import { prismaChallengeStore, prismaDeviceStore, prismaSessionStore } from './p
 import { isLocked } from '@/lib/login-policy';
 import { recordLoginFailure } from '@/lib/login-failure';
 import { tempPasswordStatus } from '@/lib/biometric-access-core';
-import { otpRequirement } from '@/lib/otp-login';
+import { otpRequirement, startEmailOtpChallenge, startOtpChallenge, verifyOtpChallenge } from '@/lib/otp-login';
 
 
 function required(name: string): string {
@@ -32,12 +31,11 @@ export function getMobileDeps(): LoginDeps {
   const pepper = required('MOBILE_TOKEN_PEPPER');
   if (Buffer.byteLength(pepper, 'utf8') < 32) throw new Error('MOBILE_TOKEN_PEPPER must be at least 32 bytes');
 
-  // Mobile reuses the web password/lock/temporary-password policy. OTP-required
-  // accounts remain fail-closed until the mobile OTP challenge is fully wired.
+  // Mobile reuses web password/lock/temporary-password and one-time-code policy.
   let dummyHash: string | undefined;
   const dummy = () => dummyHash ??= bcrypt.hashSync('acms-mobile-timing-equalizer', 12);
   const web: WebAuthPort = {
-    verifyCredentials: async ({ username, password }) => {
+    verifyCredentials: async ({ username, password, challengeId, ip }) => {
       const normalized = username.trim().toLowerCase();
       const u = await db.user.findUnique({ where: { username: normalized } });
       const passwordOk = await bcrypt.compare(password, u?.passwordHash ?? dummy());
@@ -50,17 +48,40 @@ export function getMobileDeps(): LoginDeps {
         await audit(u.id, 'MOBILE_LOGIN_FAILED', 'mobile-auth', 'password');
         return { status: 'INVALID' };
       }
-      // Do not bypass Rubika OTP: linked or required OTP accounts are rejected until
-      // the mobile OTP challenge/verification path is integrated.
+      if (u.role !== 'CITIZEN') {
+        await db.user.update({ where: { id: u.id }, data: { failedLogins: 0, lockedUntil: null } });
+        return { status: 'OK', user: { id: u.id, role: u.role } };
+      }
       const otp = await otpRequirement(u);
+      const emailOtpEnabled = String(process.env.EMAIL_OTP_ENABLED || 'false').toLowerCase() === 'true'
+        && !!(process.env.RESEND_API_KEY && process.env.OTP_EMAIL_FROM && u.email && u.emailVerifiedAt);
+      if (otp === 'BLOCK' && !emailOtpEnabled) {
+        await audit(u.id, 'MOBILE_LOGIN_BLOCKED', 'mobile-auth', 'otp-policy:BLOCK');
+        return { status: 'MFA_SETUP_REQUIRED', user: { id: u.id, role: u.role } };
+      }
       if (otp !== 'NONE') {
-        await audit(u.id, 'MOBILE_LOGIN_BLOCKED', 'mobile-auth', `otp-policy:${otp}`);
-        return { status: 'INVALID' };
+        const useEmail = emailOtpEnabled;
+        const sent = useEmail
+          ? await startEmailOtpChallenge(u.id, u.email!, ip, challengeId)
+          : await startOtpChallenge(u.id, ip, challengeId);
+        if (!sent.ok) {
+          await audit(u.id, 'MOBILE_LOGIN_BLOCKED', 'mobile-auth', `otp-send:${sent.reason}`);
+          return sent.reason === 'RATE'
+            ? { status: 'MFA_RATE_LIMITED', user: { id: u.id, role: u.role } }
+            : { status: 'MFA_DELIVERY_FAILED', user: { id: u.id, role: u.role } };
+        }
+        await audit(u.id, 'MOBILE_OTP_SENT', 'mobile-auth', useEmail ? 'EMAIL' : 'RUBIKA');
+        return { status: 'MFA_REQUIRED', user: { id: u.id, role: u.role } };
       }
       await db.user.update({ where: { id: u.id }, data: { failedLogins: 0, lockedUntil: null } });
       return { status: 'OK', user: { id: u.id, role: u.role } };
     },
-    verifyMfa: async () => 'INVALID', // Citizens do not use staff TOTP MFA.
+    verifyMfa: async (userId, code, challengeId) => {
+      const verifiedUserId = await verifyOtpChallenge(challengeId, code);
+      if (verifiedUserId !== userId) return 'INVALID';
+      await db.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
+      return 'OK';
+    },
     isUserAllowed: async (userId) => {
       const u = await db.user.findUnique({ where: { id: userId }, select: { active: true, role: true, lockedUntil: true } });
       return !!u && u.active && u.role === 'CITIZEN' && (!u.lockedUntil || u.lockedUntil <= new Date());

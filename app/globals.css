@@ -69,6 +69,10 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .nav a{position:relative;transition:color .2s}
 .nav a:not(.loginLink):after{content:'';position:absolute;inset:auto 0 -6px 0;height:2px;background:linear-gradient(90deg,#d4a84e,#0d5dbb);transform:scaleX(0);transform-origin:right;transition:transform .3s}
 .nav a:not(.loginLink):hover:after{transform:scaleX(1)}
+.nav .appDownloadMenu{position:relative;border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:inherit;cursor:pointer;transition:color .2s}
+.nav .appDownloadMenu:hover,.nav .appDownloadMenu:focus-visible{color:var(--blue)}
+.nav .appDownloadMenu:after{content:'';position:absolute;inset:auto 0 -6px 0;height:2px;background:linear-gradient(90deg,#d4a84e,#0d5dbb);transform:scaleX(0);transform-origin:right;transition:transform .3s}
+.nav .appDownloadMenu:hover:after,.nav .appDownloadMenu:focus-visible:after{transform:scaleX(1)}
 .loginLink{background:linear-gradient(135deg,#092b58,#0d5dbb);box-shadow:0 8px 22px #092b5833;transition:.25s}
 .loginLink:hover{transform:translateY(-2px);box-shadow:0 14px 28px #092b5845}
 /* هیرو: حرکت آرام تصویر، درخشش طلایی، نشان شناور */

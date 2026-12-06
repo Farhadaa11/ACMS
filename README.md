@@ -146,5 +146,12 @@ npm run dev
 `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
 
 پس از تکمیل عکس (اگر خدمت لازم داشته باشد) و امضای متقاضی، زبان PDF را انتخاب و «تولید و ذخیرهٔ PDF» را بزنید. فایل PDF با رمزنگاری فضای خصوصی ذخیره و به همان پرونده در دستهٔ «فرم درخواست امضاشده» متصل می‌شود. کارمند دارای مجوز `case.review` می‌تواند فرم را فقط‌خواندنی مشاهده کند. دانلود فایل نیز از مسیر امن مدارک و مطابق سیاست دسترسی دستهٔ سند انجام می‌شود.
-#   A C M S  
- 
+
+## STAGE64.28 — Unified password recovery (web + mobile)
+
+- Shared Next.js API endpoints: `password-recovery/start`, `verify`, and `reset`.
+- Web and Expo Mobile recovery screens call the same backend routes and use the same User/password/session records.
+- Resetting the password increments `User.sessionVersion` and revokes active mobile sessions.
+- Email recovery reuses ACMS's existing notification email provider; SMS recovery uses a configurable provider adapter.
+- SMS recovery is limited to phone numbers with `phoneVerifiedAt`. Authenticated phone verification routes and a mobile profile UI are added.
+- Details, required env variables, and deployment notes: `PASSWORD-RECOVERY-BACKEND-FA.md` and `.env.password-recovery.example`.

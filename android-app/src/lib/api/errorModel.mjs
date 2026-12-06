@@ -3,6 +3,7 @@
  * is mapped to one category + a user-safe Persian message. Backend codes/requestId are
  * preserved for support/debugging; stack traces and raw server text never reach the UI.
  */
+/** @typedef {{category:string, code:string, status:number, message:string, requestId?:string, retryable:boolean}} NormalizedApiError */
 export const ERROR_CATEGORY = Object.freeze({
   NETWORK_ERROR: 'NETWORK_ERROR',
   TIMEOUT: 'TIMEOUT',

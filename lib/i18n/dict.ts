@@ -12,6 +12,7 @@ const D:Record<string,E>={
 'ورود':{ps:'ننوتل',en:'Login'},
 'صرافی و انتقال پول':{ps:'صرافي او پیسو لېږد',en:'Exchange & Money Transfer'},
 'درباره سامانه':{ps:'د سیستم په اړه',en:'About the system'},
+'دریافت اپلیکیشن':{ps:'اپلېکېشن ترلاسه کړئ',en:'Get the app'},
 'ثبت‌نام شهروندان':{ps:'د ښاروندانو نوم لیکنه',en:'Citizen registration'},
 'صفحه اصلی':{ps:'اصلي پاڼه',en:'Home'},
 'بازگشت به صفحه اصلی':{ps:'اصلي پاڼې ته بېرته ورتګ',en:'Back to home'},

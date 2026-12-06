@@ -3,8 +3,9 @@ import { useMemo,useState } from 'react';
 import { ArrowRight,FileText,Users,ShieldCheck,IdCard,CheckCircle2,AlertTriangle } from 'lucide-react';
 import { PASSPORT_PATHS,PATH_META,type PassportPath } from '@/lib/passport-paths-core';
 const icons=[FileText,ShieldCheck,Users,IdCard];
+type PassportDraftResult={id?:string;path?:string;pathCode?:string;status?:string;trackingCode?:string;submitted?:boolean};
 export default function PassportApplicationPage(){
- const [path,setPath]=useState<PassportPath|null>(null);const [form,setForm]=useState<Record<string,string>>({});const [members,setMembers]=useState([{fullName:'',relationship:'فرزند',residenceDocument:''}]);const [busy,setBusy]=useState(false);const [result,setResult]=useState<any>(null);const [error,setError]=useState('');const [uploading,setUploading]=useState('');const [uploaded,setUploaded]=useState<Record<string,number>>({});
+ const [path,setPath]=useState<PassportPath|null>(null);const [form,setForm]=useState<Record<string,string>>({});const [members,setMembers]=useState([{fullName:'',relationship:'فرزند',residenceDocument:''}]);const [busy,setBusy]=useState(false);const [result,setResult]=useState<PassportDraftResult|null>(null);const [error,setError]=useState('');const [uploading,setUploading]=useState('');const [uploaded,setUploaded]=useState<Record<string,number>>({});
  const meta=useMemo(()=>path?PATH_META[path]:null,[path]);
  const set=(key:string,value:string)=>setForm(v=>({...v,[key]:value}));
 

@@ -4,6 +4,7 @@ import { parseCaseProgress, safeDocumentPath } from './caseProgressContract.mjs'
 export type CaseProgress = {
   trackingCode: string; serviceTitle: string; status?: string; paymentStatus?: string;
   missingDocs?: Array<{category:string;label:string;state:string}>; canProceedToPayment?:boolean;
+  events?: Array<{status:string;createdAt:string}>;
   pdfs?: Array<{key:string;label:string;href:string}>;
 };
 export async function fetchCaseProgress(requestId: string): Promise<CaseProgress> {

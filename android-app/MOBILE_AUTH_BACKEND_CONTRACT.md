@@ -1,11 +1,11 @@
-# ACMS Android mobile authentication backend contract (v2, proposed)
+# ACMS Android mobile authentication backend contract (v2)
 
-This is a proposed contract for review, **not a claim that these routes exist**. Mobile login remains fail-closed until the backend implements and security reviews it. All responses are JSON with a correlation `requestId`; error bodies carry a stable `code`.
+This contract describes the implemented mobile login/session/security routes. Responses are JSON with a correlation `requestId`; error bodies carry a stable `code`.
 
 ## Required routes
 
-- `POST /api/mobile/auth/login`: accepts `{ username, password }`; CITIZEN role only. Returns `{ accessToken, refreshToken, expiresIn }` only after the existing account checks, rate limits, MFA/OTP policy, and lockout rules are satisfied. If MFA is required it returns `200 { mfaRequired: true, challengeId }` with **no tokens**.
-- `POST /api/mobile/auth/mfa/verify`: accepts `{ challengeId, code }` (assumed numeric 6-8 digits; to confirm); attempt-limited; returns the token pair on success.
+- `POST /api/mobile/auth/login`: accepts `{ username, password, deviceId, platform, deviceLabel?, appVersion? }`; CITIZEN role only. Uses the shared web credential, account-lock, temporary-password, and OTP policies. Returns `{ accessToken, refreshToken, expiresIn }` only when no OTP step is required. When an OTP is sent through the existing verified account channel, it returns `200 { mfaRequired: true, challengeId }` with **no tokens**.
+- `POST /api/mobile/auth/mfa/verify`: accepts `{ challengeId, code }`; validates the mobile challenge and the existing one-time `OTPVerification` record, consumes both once, and returns tokens only after success.
 - `POST /api/mobile/auth/refresh`: accepts `{ refreshToken }`; rotates refresh token and returns a new token pair and expiry. Old refresh token must become invalid atomically.
 - `POST /api/mobile/auth/logout`: revokes the presented refresh token/device session server-side, idempotent. Logout must not be reported as complete if server revocation fails; local token cleanup must still be attempted.
 - `POST /api/mobile/auth/logout-all`: revokes every session of the authenticated user.
@@ -20,6 +20,8 @@ This is a proposed contract for review, **not a claim that these routes exist**.
 | 423 | `ACCOUNT_LOCKED` | locked message |
 | 429 | `RATE_LIMITED` (+ `Retry-After`) | wait message |
 | 403 | `ROLE_NOT_ALLOWED` | citizens-only message |
+| 403 | `MFA_SETUP_REQUIRED` | configure the required account verification method |
+| 503 | `MFA_DELIVERY_FAILED` | retry later; no session is issued |
 | 401 | `MFA_INVALID` / `MFA_CHALLENGE_EXPIRED` | retry code / restart login |
 
 ## Security requirements
@@ -32,9 +34,11 @@ This is a proposed contract for review, **not a claim that these routes exist**.
 - Never return cookies as a substitute for native tokens; a request with both cookie and Bearer uses Bearer only.
 - Mobile app must store tokens only in platform secure storage and fail closed on token-storage errors.
 
-## Compatibility / implementation gate
+## Scope and verification
 
-Before enabling the routes, backend owners must confirm exact route names, schemas, status codes, MFA challenge flow, token lifetime, rotation behavior, revocation model, and rate limits. Add backend integration tests and contract fixtures. This document does not authorize the app to bypass web authentication or create a parallel weaker password flow.
+The login, MFA verification, refresh, and logout routes are implemented and covered by route-level/session tests. A SQLite integration test verifies a database-backed OTP challenge, one-time consumption, and session issuance. The test seeds the OTP challenge directly; actual Rubika/email delivery and password-login challenge creation still need a configured provider test. Android registration continues to open the canonical web signup/liveness flow; the app does not bypass identity verification.
+
+The security endpoints below have backend route handlers and route-guard contract tests. Their database behavior and end-to-end device UX have not been independently exercised by the seeded SQLite integration test. This document does not authorize a parallel or weaker password flow.
 
 ## Integrated mobile security/session endpoints
 

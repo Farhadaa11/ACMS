@@ -22,7 +22,7 @@ export async function hasPerm(s:SessionUser,p:Perm){
 // پرونده‌ای که این کاربر مجاز به دیدن آن است (شهروند: فقط پرونده‌ی خودش؛ کارمند: بر اساس بخش/شعبه؛ مالی/IT/پشتیبانی: هرگز مدارک را نمی‌بیند)
 export async function accessibleRequest(s:SessionUser,requestId:string){
  if(s.role==='CITIZEN')return db.consularRequest.findFirst({where:{id:requestId,userId:s.id}});
- const sc=await requestScope(s);if(!sc||sc.role==='FINANCE')return null;
+ const sc=await requestScope(s);if(!sc)return null;
  // بخش‌ها (کارمند/مدیر بخش) فقط پس از تأیید مالی پرونده و مدارک را می‌بینند؛ خدمات رایگان (fee≤0) هرگز «PAID» نمی‌شوند و باید دیده شوند؛ مدیران ارشد و مالی مستثنی‌اند.
  const paidOnly=['SUPER_ADMIN','CONSULAR_ADMIN'].includes(sc.role)?{}:{OR:[{paymentStatus:'PAID'},{service:{fee:{lte:0}}}]};return db.consularRequest.findFirst({where:{id:requestId,...sc.where,...paidOnly}})}
 

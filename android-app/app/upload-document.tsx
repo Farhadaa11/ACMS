@@ -5,7 +5,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Screen } from '../src/ui/Screen';
 import { ACMSCard } from '../src/ui/ACMSCard';
 import { ACMSButton } from '../src/ui/ACMSButton';
-import { color, radius, type, MIN_TOUCH } from '../src/ui/theme';
+import { color, radius, type, MIN_TOUCH, branding } from '../src/ui/theme';
+import { Emblem } from '../src/components/branding';
 import { DOCUMENT_KINDS, documentQualityHints, validateDocumentUploadMetadata } from '../src/lib/api/documentUploadPolicy.mjs';
 import { uploadDocument, type UploadDocumentInput } from '../src/lib/api/documents';
 import { ACMSApiError } from '../src/lib/api/client';
@@ -51,6 +52,7 @@ export default function UploadDocument() {
   };
   if (!requestId) return <Screen title="بارگذاری مدرک"><ACMSCard title="پرونده انتخاب نشده"><Text style={s.body}>ابتدا از «پرونده‌ها» یک پرونده را باز کنید.</Text><ACMSButton label="بازگشت" onPress={() => router.back()} variant="secondary" /></ACMSCard></Screen>;
   return <Screen title="بارگذاری مدرک" subtitle="فقط عکس (JPEG یا PNG) از مدارک مجاز، حداکثر ۵ مگابایت">
+  <View style={s.uploadHeader}><Emblem size={branding.emblem.defaultSize} accessibilityLabel="نشان رسمی افغانستان" /></View>
     <ACMSCard title="نوع مدرک">
       {KINDS.map(k => <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.opt, kind === k && s.optOn]}>
         <View style={[s.dot, kind === k && s.dotOn]} /><Text style={[s.optText, kind === k && s.optTextOn]}>{DOCUMENT_KINDS[k].label}</Text></Pressable>)}
@@ -72,5 +74,5 @@ const s = StyleSheet.create({
   optOn: { borderColor: color.brand, backgroundColor: color.brandTint }, dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: color.inkMute }, dotOn: { borderColor: color.brand, backgroundColor: color.brand },
   optText: { ...type.small, color: color.ink, flex: 1 }, optTextOn: { fontWeight: '700', color: color.brandDeep },
   preview: { width: '100%', height: 200, marginVertical: 8, borderRadius: radius.md, backgroundColor: color.bg }, hint: { ...type.small, color: color.warn, backgroundColor: color.warnTint, borderRadius: radius.sm, padding: 10, marginTop: 8 },
-  msg: { ...type.small, fontWeight: '700' }, note: { ...type.small, color: color.inkMute },
+  msg: { ...type.small, fontWeight: '700' }, note: { ...type.small, color: color.inkMute }, uploadHeader: { alignItems: 'center', marginTop: 8 },
 });

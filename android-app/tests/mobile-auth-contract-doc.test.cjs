@@ -4,9 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const contract = fs.readFileSync(path.join(__dirname, '..', 'MOBILE_AUTH_BACKEND_CONTRACT.md'), 'utf8');
 
-test('mobile auth contract marks routes as proposed and not implemented', () => {
-  assert.match(contract, /not a claim that these routes exist/i);
-  assert.match(contract, /fail-closed/i);
+test('mobile auth contract distinguishes implemented routes from unverified end-to-end behavior', () => {
+  assert.match(contract, /login, MFA verification, refresh, and logout routes are implemented/i);
+  assert.match(contract, /security endpoints below have backend route handlers and route-guard contract tests/i);
+  assert.match(contract, /no tokens/i);
 });
 
 test('mobile auth contract requires refresh rotation and server revocation', () => {

@@ -1,4 +1,4 @@
-'use client';import {useEffect,useState} from 'react';import Link from 'next/link';import {parseFields,cleanData,faDigits,type Field} from '@/lib/forms';import {groupOf,MY_GROUP_FA} from '@/lib/portal-core';import {CheckCircle2,Plane} from 'lucide-react';import {useI18n} from '@/components/i18n/I18nProvider';import LangSwitcher from '@/components/i18n/LangSwitcher';import OwnDocumentsPanel from '@/components/OwnDocumentsPanel';
+'use client';import {useEffect,useState} from 'react';import Link from 'next/link';import {parseFields,cleanData,faDigits,type Field} from '@/lib/forms';import {groupOf,MY_GROUP_FA} from '@/lib/portal-core';import {CheckCircle2,Plane} from 'lucide-react';import {useI18n} from '@/components/i18n/I18nProvider';import LangSwitcher from '@/components/i18n/LangSwitcher';import OwnDocumentsPanel from '@/components/OwnDocumentsPanel';import {getIdempotencyKey,clearIdempotencyKey} from '@/lib/idempotency-key';
 /** Visa Portal: فقط اتباع غیرافغان. نمایش فقط راحتی است؛ قانون تابعیت در /api/requests و guardهای سرور اعمال می‌شود. */
 export default function VisaPortal(){const {t,num}=useI18n();
  const [svc,setSvc]=useState<any>(null);const [me,setMe]=useState<any>(null);const [fd,setFd]=useState<Record<string,string>>({});const [fe,setFe]=useState<Record<string,string>>({});const [notes,setNotes]=useState('');const [error,setError]=useState('');const [done,setDone]=useState<any>(null);const [loading,setLoading]=useState(true);
@@ -6,8 +6,8 @@ export default function VisaPortal(){const {t,num}=useI18n();
  useEffect(()=>{load()},[]);
  async function submit(e:React.FormEvent){e.preventDefault();setError('');setFe({});
   const chk=cleanData(parseFields(svc?.formSchema),fd);if(!chk.ok){setFe(Object.fromEntries(Object.entries(chk.errors).map(([k,m])=>[k,t(String(m))])));setError(t(chk.error));return}
-  const r=await fetch('/api/requests',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({serviceId:svc.id,notes,formData:fd})});const d=await r.json();
-  if(!r.ok){setError(t(d.error));if(d.errors)setFe(Object.fromEntries(Object.entries(d.errors).map(([k,m])=>[k,t(String(m))])))}else{setDone(d);setFd({});setNotes('');load()}}
+  const storageKey='acms.request.visa';const r=await fetch('/api/requests',{method:'POST',headers:{'content-type':'application/json','Idempotency-Key':getIdempotencyKey(storageKey)},body:JSON.stringify({serviceId:svc.id,notes,formData:fd})});const d=await r.json();
+  if(!r.ok){setError(t(d.error));if(d.errors)setFe(Object.fromEntries(Object.entries(d.errors).map(([k,m])=>[k,t(String(m))])))}else{clearIdempotencyKey(storageKey);setDone(d);setFd({});setNotes('');load()}}
  const visaRequests=(me?.requests||[]).filter((r:any)=>r.service?.code==='VISA');
  const today=new Date().toISOString().slice(0,10);
  return <main className="formPage"><div className="formTop"><Link href="/">{t('بازگشت به صفحه اصلی')}</Link><LangSwitcher/><b>ACMS <small>{t('پورتال ویزا')}</small></b></div>

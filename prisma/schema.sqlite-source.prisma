@@ -21,6 +21,9 @@ model User {
   lockedUntil DateTime?
   lastLoginAt DateTime?
   phone String?
+  phoneVerifiedAt DateTime? // SMS recovery is allowed only for a verified number
+  email String? @unique
+  emailVerifiedAt DateTime?
   departmentId String?
   employeeNo String?
   jobTitle String?
@@ -53,6 +56,9 @@ model User {
   mobileDevices MobileDevice[]
   mobileSessions MobileSession[]
   mobileMfaChallenges MobileMfaChallenge[]
+  verificationSessions VerificationSession[]
+  faceChecks FaceCheck[]
+  voiceChecks VoiceCheck[]
 }
 model Service {
   id String @id @default(cuid())
@@ -69,6 +75,7 @@ model Service {
   createdAt DateTime @default(now())
   requests ConsularRequest[]
   consulateServices ConsulateService[]
+  verificationSessions VerificationSession[]
 }
 model ConsularRequest {
   id String @id @default(cuid())
@@ -82,6 +89,7 @@ model ConsularRequest {
   paymentReference String?
   serviceId String
   userId String?
+  clientSubmissionId String?
   assignedOffice String @default("تهران")
   consulateId String?
   formData String @default("{}")
@@ -102,12 +110,16 @@ model ConsularRequest {
   archive ArchiveRecord?
   issuance IssuanceRecord?
   passportMembers PassportFamilyMemberApplication[]
+  verificationSessions VerificationSession[]
+  faceChecks FaceCheck[]
+  voiceChecks VoiceCheck[]
   @@index([trackingCode, status])
   @@index([createdAt])
   @@index([serviceId, status, createdAt])
   @@index([consulateId, status, createdAt])
   @@index([paymentStatus, updatedAt])
   @@index([userId, createdAt])
+  @@unique([userId, clientSubmissionId])
 }
 model PassportFamilyMemberApplication {
   id String @id @default(cuid())
@@ -159,6 +171,78 @@ model RequestEvent {
   request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
   @@index([requestId, createdAt])
 }
+
+// درخواست تا پایان تأیید ساخته نمی‌شود؛ requestId در این مرحله خالی می‌ماند و در نهایی‌سازی سرور پیوند می‌خورد.
+// challengeHash نگه‌داری می‌شود، نه توکن خام؛ mediaRef فقط شناسهٔ ذخیره‌سازی خصوصی و رمزنگاری‌شده است.
+model VerificationSession {
+  id String @id @default(cuid())
+  userId String
+  requestId String?
+  serviceId String
+  status String @default("STARTED") // STARTED | IN_PROGRESS | PASSED | FAILED | NEEDS_STAFF_REVIEW | EXPIRED
+  consentAt DateTime
+  consentVersion String
+  challengeVersion Int @default(0)
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  request ConsularRequest? @relation(fields:[requestId], references:[id], onDelete:SetNull)
+  service Service @relation(fields:[serviceId], references:[id], onDelete:Restrict)
+  faceChecks FaceCheck[]
+  voiceChecks VoiceCheck[]
+  @@index([userId, status, expiresAt])
+  @@index([requestId])
+  @@index([serviceId])
+}
+
+model FaceCheck {
+  id String @id @default(cuid())
+  sessionId String
+  userId String
+  requestId String?
+  challengeHash String @unique
+  prompt String
+  status String @default("PENDING") // PENDING | PASSED | FAILED | NEEDS_STAFF_REVIEW | EXPIRED | SUPERSEDED
+  score Float?
+  providerName String?
+  mediaRef String?
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  session VerificationSession @relation(fields:[sessionId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  request ConsularRequest? @relation(fields:[requestId], references:[id], onDelete:SetNull)
+  @@index([sessionId, status])
+  @@index([userId, createdAt])
+  @@index([requestId])
+  @@index([expiresAt])
+}
+
+model VoiceCheck {
+  id String @id @default(cuid())
+  sessionId String
+  userId String
+  requestId String?
+  challengeHash String @unique
+  prompt String
+  status String @default("PENDING") // PENDING | PASSED | FAILED | NEEDS_STAFF_REVIEW | EXPIRED | SUPERSEDED
+  score Float?
+  providerName String?
+  mediaRef String?
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  session VerificationSession @relation(fields:[sessionId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  request ConsularRequest? @relation(fields:[requestId], references:[id], onDelete:SetNull)
+  @@index([sessionId, status])
+  @@index([userId, createdAt])
+  @@index([requestId])
+  @@index([expiresAt])
+}
+
 model Payment {
   id String @id @default(cuid())
   requestId String
@@ -430,9 +514,9 @@ model Appointment {
 model OTPVerification {
   id String @id @default(cuid())
   userId String?   // چالش ورود دومرحله‌ای: کاربری که رمزش درست بوده
-  channel String?  // RUBIKA | BALE | SMS
+  channel String?  // RUBIKA | BALE | SMS | EMAIL
   ipAddress String?
-  phoneHash String @default("")
+  phoneHash String @default("") // HMAC contact binding for OTP channel; legacy field name
   codeHash String
   purpose String @default("LOGIN")
   expiresAt DateTime

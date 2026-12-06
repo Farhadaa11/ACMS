@@ -1,0 +1,289 @@
+openapi: 3.1.0
+info:
+  title: ACMS API
+  version: 1.0.0
+servers:
+  - url: /api
+  - url: /v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string }
+            retryAfter: { type: integer, minimum: 0 }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 128 }
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { description: Session or MFA challenge }
+        "400": { description: Invalid input }
+        "401": { description: Invalid credentials }
+        "429": { description: Rate limited }
+  /auth/mfa/verify:
+    post:
+      operationId: verifyMfa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, code]
+              properties:
+                challengeId: { type: string }
+                code: { type: string }
+      responses:
+        "200": { description: Access and refresh tokens }
+        "401": { description: Invalid or expired challenge }
+  /auth/refresh:
+    post:
+      operationId: refresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200": { description: Rotated tokens }
+        "401": { description: Refresh token rejected }
+  /auth/logout:
+    post:
+      operationId: logout
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Session revoked }
+  /auth/sessions:
+    get:
+      operationId: listSessions
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Mobile sessions and devices }
+    delete:
+      operationId: revokeAllSessions
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: All sessions revoked }
+  /auth/sessions/{id}:
+    delete:
+      operationId: revokeSession
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Session revoked }
+  /auth/register:
+    post:
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "201": { description: Account created }
+        "409": { description: Account or identity already exists }
+  /auth/email/verify:
+    post:
+      operationId: verifyEmail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, email, code]
+              properties:
+                challengeId: { type: string }
+                email: { type: string, format: email }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        "200": { description: Email verified }
+        "400": { description: Invalid or expired code }
+        "429": { description: Rate limited }
+  /auth/email/resend:
+    post:
+      operationId: resendEmailVerification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "200": { description: Challenge created or equivalent non-enumerating response }
+        "429": { description: Rate limited }
+  /auth/password-recovery/start:
+    post:
+      operationId: startPasswordRecovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier]
+              properties:
+                identifier: { type: string }
+                channel: { type: string, enum: [EMAIL, SMS] }
+      responses:
+        "200": { description: Challenge created }
+  /auth/password-recovery/verify:
+    post:
+      operationId: verifyPasswordRecovery
+      responses:
+        "200": { description: Reset token issued }
+  /auth/password-recovery/reset:
+    post:
+      operationId: resetPassword
+      responses:
+        "200": { description: Password reset }
+  /services:
+    get:
+      operationId: listServices
+      responses:
+        "200": { description: Active services }
+  /requests:
+    get:
+      operationId: listRequests
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Citizen requests }
+    post:
+      operationId: createRequest
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "201": { description: Request created }
+        "409": { description: Idempotency key reused or conflict }
+  /requests/{id}:
+    get:
+      operationId: getRequest
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Request details }
+  /appointments:
+    get:
+      operationId: listAppointments
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Appointments }
+    post:
+      operationId: createAppointment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "201": { description: Appointment created }
+  /payments:
+    post:
+      operationId: startPayment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200": { description: Payment started }
+  /documents:
+    post:
+      operationId: uploadDocument
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                requestId: { type: string }
+                category: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Document uploaded }
+  /biometric/challenges:
+    post:
+      operationId: createBiometricChallenge
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose]
+              properties:
+                purpose: { type: string, enum: [enrollment, request] }
+                requestId: { type: string }
+      responses:
+        "201": { description: Challenge created }
+  /biometric/challenges/{id}:
+    get:
+      operationId: getBiometricChallenge
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Challenge verdict
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [pending_provider, passed, failed, needs_review]
+*** End Patch

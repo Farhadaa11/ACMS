@@ -1,13 +1,19 @@
 // منطق ورود/MFA/refresh/logout موبایل. هیچ منطق رمزعبور جدیدی اینجا نیست:
 // بررسی رمز، قفل حساب و MFA همه از طریق WebAuthPort به همان کد ورود وب سپرده می‌شود.
+// سیاست FACE_LOGIN_MODE برای ورود موبایل همانند وب اعمال می‌شود: قبل از صدور توکن، اگر چهره الزامی باشد،
+// چالش چهره ساخته و faceRequired برگردانده می‌شود و توکن صادر نمی‌شود.
 import type { SessionService } from './session-core';
+import { db } from '@/lib/db';
+import { faceRequirement, newChallenge } from '@/lib/login-flow';
 
 export type Verified = { id: string; role: string };
 export interface WebAuthPort {
   /** باید دقیقاً همان گیت‌های ورود وب (رمز، قفل، وضعیت حساب، شمارش تلاش ناموفق) را اجرا کند و برای کاربر ناموجود هم bcrypt ساختگی بزند. */
-  verifyCredentials(i: { username: string; password: string }): Promise<
-    { status: 'OK'; user: Verified } | { status: 'MFA_REQUIRED'; user: Verified } | { status: 'INVALID' } | { status: 'LOCKED' }>;
-  verifyMfa(userId: string, code: string): Promise<'OK' | 'INVALID' | 'LOCKED'>;
+  verifyCredentials(i: { username: string; password: string; challengeId: string; ip: string }): Promise<
+    { status: 'OK'; user: Verified } | { status: 'MFA_REQUIRED'; user: Verified } |
+    { status: 'MFA_SETUP_REQUIRED'; user: Verified } | { status: 'MFA_RATE_LIMITED'; user: Verified } |
+    { status: 'MFA_DELIVERY_FAILED'; user: Verified } | { status: 'INVALID' } | { status: 'LOCKED' }>;
+  verifyMfa(userId: string, code: string, challengeId: string): Promise<'OK' | 'INVALID' | 'LOCKED'>;
   /** فعال، قفل‌نشده، نقش مجاز؛ در هر refresh و تکمیل MFA دوباره بررسی می‌شود. */
   isUserAllowed(userId: string): Promise<boolean>;
 }
@@ -28,13 +34,15 @@ export type LoginDeps = {
   now?: () => number; sleep?: (ms: number) => Promise<void>; minFailureMs?: number; challengeTtlMs?: number; maxMfaAttempts?: number;
 };
 export type Out = { http: number; body: Record<string, unknown>; headers?: Record<string, string> };
-type Req = { body: unknown; ip: string; userAgent: string; requestId: string };
+export type Req = { body: unknown; ip: string; userAgent: string; requestId: string };
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{22,64}$/;
 const CHALLENGE_ID = /^[A-Za-z0-9_-]{32,128}$/;
 const MSG: Record<string, string> = {
   BAD_REQUEST: 'Invalid request.', INVALID_CREDENTIALS: 'Invalid credentials.', ACCOUNT_LOCKED: 'Account locked.', RATE_LIMITED: 'Too many attempts.',
   ROLE_NOT_ALLOWED: 'Not allowed.', MFA_INVALID: 'Invalid code.', MFA_CHALLENGE_EXPIRED: 'Verification expired.', INVALID_TOKEN: 'Invalid token.',
+  MFA_SETUP_REQUIRED: 'A required verification method is not configured.', MFA_DELIVERY_FAILED: 'The verification code could not be sent.',
+  FACE_ENROLL_REQUIRED: 'Face enrollment is required before signing in.',
 };
 const err = (http: number, code: string, requestId: string, headers?: Record<string, string>): Out => ({ http, body: { error: MSG[code], code, requestId }, headers });
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -79,15 +87,34 @@ export async function handleLogin(d: LoginDeps, r: Req): Promise<Out> {
   const wait = await limited(d, [`m:ip:${ipHash}`, `m:acct:${d.hashKey(username)}`, `m:dev:${dev.id}`]);
   if (wait !== null) return fail(429, 'RATE_LIMITED', { 'Retry-After': String(wait) });
 
-  const v = await d.web.verifyCredentials({ username: r.body.username.trim(), password: r.body.password });
+  const challengeId = d.randomId();
+  const v = await d.web.verifyCredentials({ username: r.body.username.trim(), password: r.body.password, challengeId, ip: r.ip });
   if (v.status === 'INVALID') return fail(401, 'INVALID_CREDENTIALS');
   if (v.status === 'LOCKED') return fail(423, 'ACCOUNT_LOCKED');
   if (v.user.role !== 'CITIZEN') return fail(403, 'ROLE_NOT_ALLOWED', undefined, v.user.id); // فقط پس از رمز درست
+  if (v.status === 'MFA_SETUP_REQUIRED') return fail(403, 'MFA_SETUP_REQUIRED', undefined, v.user.id);
+  if (v.status === 'MFA_RATE_LIMITED') return fail(429, 'RATE_LIMITED', { 'Retry-After': '60' }, v.user.id);
+  if (v.status === 'MFA_DELIVERY_FAILED') return fail(503, 'MFA_DELIVERY_FAILED', undefined, v.user.id);
   if (v.status === 'MFA_REQUIRED') {
-    const id = d.randomId();
-    await d.challenges.create({ idHash: d.hashKey(id), userId: v.user.id, deviceId: dev.id, deviceLabel: dev.label, platform: dev.platform, appVersion: dev.appVersion, ipHash, expiresAt: (d.now ?? Date.now)() + (d.challengeTtlMs ?? 5 * 60_000) });
-    return { http: 200, body: { mfaRequired: true, challengeId: id, requestId: r.requestId } }; // بدون هیچ توکن
+    await d.challenges.create({ idHash: d.hashKey(challengeId), userId: v.user.id, deviceId: dev.id, deviceLabel: dev.label, platform: dev.platform, appVersion: dev.appVersion, ipHash, expiresAt: (d.now ?? Date.now)() + (d.challengeTtlMs ?? 5 * 60_000) });
+    return { http: 200, body: { mfaRequired: true, challengeId, requestId: r.requestId } };
   }
+
+  // سیاست احراز هویت چهره (FACE_LOGIN_MODE): همانند وب، قبل از صدور توکن موبایل چهره بررسی می‌شود.
+  const faceNeed = await faceRequirement({ id: v.user.id, role: v.user.role });
+  if (faceNeed === 'BLOCK') {
+    await d.audit('MOBILE_LOGIN_BLOCKED', { userId: v.user.id, requestId: r.requestId, ipHash, reason: 'face-enroll-required' });
+    await pad(d, started);
+    return err(403, 'FACE_ENROLL_REQUIRED', r.requestId);
+  }
+  if (faceNeed === 'VERIFY') {
+    const fc = await newChallenge('LOGIN', v.user.id, r.ip, 'PASSWORD');
+    // نگهداری deviceId در progress چالش برای بایند کردن نشست موبایل در face-complete
+    await db.faceChallenge.update({ where: { id: fc.id }, data: { progress: JSON.stringify({ deviceId: dev.id }) } });
+    await d.audit('MOBILE_LOGIN_FACE_REQUIRED', { userId: v.user.id, requestId: r.requestId, ipHash, reason: 'challenge-created' });
+    return { http: 200, body: { faceRequired: true, challengeId: fc.id, steps: fc.steps, voiceCode: fc.voiceCode, expiresAt: fc.expiresAt, requestId: r.requestId } };
+  }
+
   return complete(d, v.user, dev, ipHash, r);
 }
 
@@ -104,7 +131,7 @@ export async function handleMfaVerify(d: LoginDeps, r: Req): Promise<Out> {
   const c = await d.challenges.get(idHash);
   if (!c || c.expiresAt <= (d.now ?? Date.now)() || c.attempts >= max) return fail(401, 'MFA_CHALLENGE_EXPIRED');
   if (!(await d.web.isUserAllowed(c.userId))) { await d.challenges.consume(idHash); return fail(403, 'ROLE_NOT_ALLOWED', undefined, c.userId); }
-  const res = await d.web.verifyMfa(c.userId, r.body.code);
+  const res = await d.web.verifyMfa(c.userId, r.body.code, r.body.challengeId);
   if (res === 'LOCKED') { await d.challenges.consume(idHash); return fail(423, 'ACCOUNT_LOCKED', undefined, c.userId); }
   if (res !== 'OK') {
     const n = await d.challenges.addAttempt(idHash, max);
@@ -112,6 +139,21 @@ export async function handleMfaVerify(d: LoginDeps, r: Req): Promise<Out> {
     return fail(401, 'MFA_INVALID', undefined, c.userId);
   }
   if (!(await d.challenges.consume(idHash))) return fail(401, 'MFA_CHALLENGE_EXPIRED'); // دوبار مصرف / رقابت
+
+  // سیاست چهره همان مسیر غیر-MFA: پس از MFA موفق، چهره قبل از صدور توکن بررسی شود.
+  const faceNeed = await faceRequirement({ id: c.userId, role: 'CITIZEN' });
+  if (faceNeed === 'BLOCK') {
+    await d.audit('MOBILE_LOGIN_BLOCKED', { userId: c.userId, requestId: r.requestId, ipHash, reason: 'face-enroll-required' });
+    await pad(d, started);
+    return err(403, 'FACE_ENROLL_REQUIRED', r.requestId);
+  }
+  if (faceNeed === 'VERIFY') {
+    const fc = await newChallenge('LOGIN', c.userId, r.ip, 'PASSWORD');
+    await db.faceChallenge.update({ where: { id: fc.id }, data: { progress: JSON.stringify({ deviceId: c.deviceId }) } });
+    await d.audit('MOBILE_LOGIN_FACE_REQUIRED', { userId: c.userId, requestId: r.requestId, ipHash, reason: 'challenge-created' });
+    return { http: 200, body: { faceRequired: true, challengeId: fc.id, steps: fc.steps, voiceCode: fc.voiceCode, expiresAt: fc.expiresAt, requestId: r.requestId } };
+  }
+
   return complete(d, { id: c.userId, role: 'CITIZEN' }, { id: c.deviceId, label: c.deviceLabel, platform: c.platform, appVersion: c.appVersion }, ipHash, r);
 }
 

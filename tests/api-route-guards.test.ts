@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(__dirname, '..');
-const GUARD = /requirePerm|actor\(|getSession|requireRole|accessibleRequest|requestScope|hasPerm|requireAfghanCitizen|requirePortal|portalGuard|requireStaff|requireAdmin|bearerMatches|CRON_SECRET|authDevice/;
+const GUARD = /requirePerm|actor\(|getSession|requireRole|accessibleRequest|requestScope|hasPerm|requireAfghanCitizen|requirePortal|portalGuard|requireStaff|requireAdmin|bearerMatches|CRON_SECRET|authDevice|runMobileRoute/;
 
 // Public by design (pre-auth, token-protected, or public read). Reason noted per entry.
 const PUBLIC: Record<string, string> = {
@@ -29,8 +29,12 @@ const PUBLIC: Record<string, string> = {
   'app/api/auth/face/defer/route.ts': 'pre-auth, challenge session',
   'app/api/auth/face/step/route.ts': 'pre-auth, challenge session',
   'app/api/auth/face/verify/route.ts': 'pre-auth, challenge session',
+  'app/api/auth/password-recovery/start/route.ts': 'pre-auth, rate-limited recovery challenge',
+  'app/api/auth/password-recovery/verify/route.ts': 'pre-auth, rate-limited recovery verification',
+  'app/api/auth/password-recovery/reset/route.ts': 'pre-auth, single-use recovery proof',
+  'app/api/mobile/health/route.ts': 'public health probe; returns no internal details',
 };
-const PUBLIC_MUTATING_NEEDS_RATELIMIT = Object.keys(PUBLIC).filter(f => !/\/(announcements|rate|theme|tariffs|seo\/redirect|media\/\[id\])\//.test(f.replace('route.ts', '/')) );
+const PUBLIC_MUTATING_NEEDS_RATELIMIT = Object.keys(PUBLIC).filter(f => !/\/(announcements|rate|theme|tariffs|seo\/redirect|media\/\[id\]|mobile\/health)\//.test(f.replace('route.ts', '/')) );
 
 function routes(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

@@ -24,9 +24,15 @@ export const MESSAGES:Record<string,{ps:string;en:string}>={
  "تکمیل شده":{ps:"بشپړ شوی",en:"Completed"},
  "رد شده":{ps:"رد شوی",en:"Rejected"},
  "برای ثبت درخواست ابتدا ثبت‌نام کنید و وارد شوید.":{ps:"د غوښتنې د ثبتولو لپاره لومړی ثبت نام وکړئ او ننوځئ.",en:"Please register and sign in before submitting a request."},
+ "برای ثبت درخواست، کلید یکتای Idempotency-Key الزامی است.":{ps:"د غوښتنې د ثبت لپاره د Idempotency-Key ځانګړی کیلي اړینه ده.",en:"A unique Idempotency-Key is required to submit a request."},
+ "این کلید ثبت قبلاً برای اطلاعات دیگری استفاده شده است.":{ps:"دا د ثبت کیلي مخکې د نورو معلوماتو لپاره کارول شوې ده.",en:"This submission key was already used with different data."},
+ "نسخهٔ پروفایل الزامی است؛ صفحه را تازه کنید.":{ps:"د پېژندپاڼې نسخه اړینه ده؛ پاڼه تازه کړئ.",en:"The profile version is required; refresh the page."},
+ "پروفایل پس از آخرین بارگذاری تغییر کرده است؛ داده‌ها را تازه و دوباره ویرایش کنید.":{ps:"د وروستي بارولو وروسته پېژندپاڼه بدله شوې؛ معلومات تازه او بیا یې سم کړئ.",en:"The profile changed since it was loaded; refresh the data and edit it again."},
+ "پروفایل هم‌زمان تغییر کرده است؛ داده‌ها را تازه کنید.":{ps:"پېژندپاڼه په هم‌مهاله توګه بدله شوې؛ معلومات تازه کړئ.",en:"The profile changed concurrently; refresh the data."},
  "این خدمت برای تابعیت ثبت‌شدهٔ شما در دسترس نیست.":{ps:"دا خدمت ستاسو د ثبت شوي تابعیت لپاره شتون نه لري.",en:"This service is not available for your registered nationality."},
  "تعداد درخواست کد زیاد است. چند دقیقه بعد تلاش کنید.":{ps:"د کوډ غوښتنې ډیرې دي. څو دقیقې وروسته هڅه وکړئ.",en:"Too many code requests. Try again in a few minutes."},
  "ارسال کد از طریق روبیکا ممکن نشد. دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.":{ps:"د روبیکا له لارې د کوډ لیږل ممکن نشول. بیا هڅه وکړئ یا له ملاتړ سره اړیکه ونیسئ.",en:"The code could not be sent via Rubika. Try again or contact support."},
+ "ارسال کد ایمیلی ممکن نشد. دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.":{ps:"د برېښنالیک له لارې د کوډ لېږل ممکن نه شول. بیا هڅه وکړئ یا له ملاتړ سره اړیکه ونیسئ.",en:"The email code could not be sent. Try again or contact support."},
  "خطای داخلی سامانه؛ دوباره تلاش کنید.":{ps:"د سیستم داخلي ستونزه؛ بیا هڅه وکړئ.",en:"Internal system error; please try again."},
  "پیکربندی سرور ناقص است (ID_ENC_KEY / ID_HASH_KEY). با مدیر سامانه تماس بگیرید.":{ps:"د سرور تنظیمات نیمګړي دي (ID_ENC_KEY / ID_HASH_KEY). د سیسټم مدیر سره اړیکه ونیسئ.",en:"Server configuration is incomplete (ID_ENC_KEY / ID_HASH_KEY). Please contact the administrator."},
  "تعداد تلاش‌ها زیاد است. بعداً دوباره امتحان کنید.":{ps:"هڅې ډیرې دي. وروسته بیا هڅه وکړئ.",en:"Too many attempts. Please try again later."},
@@ -194,4 +200,8 @@ export const MESSAGES:Record<string,{ps:string;en:string}>={
 "کارمند این بازه در دسترس نیست.":{ps:"د دې وخت کارمند شتون نلري.",en:"The employee for this slot is not available."},
 "دستگاه این بازه در دسترس نیست.":{ps:"د دې وخت وسیله شتون نلري.",en:"The device for this slot is not available."},
 "دستگاه بیومتریک این بازه در حال حاضر قابل استفاده نیست.":{ps:"د دې وخت بایومتریک وسیله اوس د کارونې وړ نه ده.",en:"The biometric device for this slot is currently unusable."},
+  "این ایمیل قبلاً ثبت شده است.":{ps:"دا ایمیل مخکې ثبت شوی دی.",en:"This email is already registered."},
+  "«ایمیل» معتبر نیست.":{ps:"«ایمیل» معتبر نه دی.",en:"“Email” is not valid."},
+  "تکرار رمز عبور باید با رمز عبور یکسان باشد.":{ps:"د پټنوم د تکرار په د پټنوم سره برابر وي.",en:"Password confirmation must match the password."}
+
 };

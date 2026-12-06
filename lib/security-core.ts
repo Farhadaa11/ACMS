@@ -1,11 +1,12 @@
 // هستهٔ خالص رویدادهای امنیتی: انواع، شدت، پاک‌سازی ورودی و شاخص‌های تشخیص (brute force، flood، probing). بدون دیتابیس.
 import { createHash } from 'crypto';
 import { redactLog } from './log-redact-core';
-export const SECURITY_TYPES = ['LOGIN_FAILED', 'LOGIN_BLOCKED', 'RATE_LIMITED', 'ACCESS_DENIED', 'FACE_FAILED', 'ATTENDANCE_DENIED', 'DUPLICATE_RECEIPT'] as const;
+export const SECURITY_TYPES = ['LOGIN_FAILED', 'LOGIN_BLOCKED', 'RATE_LIMITED', 'ACCESS_DENIED', 'FACE_FAILED', 'ATTENDANCE_DENIED', 'DUPLICATE_RECEIPT', 'WEBAUTHN_REGISTRATION_STARTED', 'WEBAUTHN_REGISTERED', 'WEBAUTHN_AUTHENTICATION_FAILED', 'WEBAUTHN_AUTHENTICATION_SUCCEEDED', 'WEBAUTHN_CREDENTIAL_REMOVED', 'WEBAUTHN_CREDENTIAL_REVOKED'] as const;
 export type SecurityType = typeof SECURITY_TYPES[number];
 export type Severity = 'LOW' | 'MEDIUM' | 'HIGH';
 export const SEVERITY: Record<SecurityType, Severity> = {
   LOGIN_FAILED: 'LOW', LOGIN_BLOCKED: 'MEDIUM', RATE_LIMITED: 'LOW', ACCESS_DENIED: 'MEDIUM', FACE_FAILED: 'MEDIUM', ATTENDANCE_DENIED: 'LOW', DUPLICATE_RECEIPT: 'MEDIUM',
+  WEBAUTHN_REGISTRATION_STARTED: 'LOW', WEBAUTHN_REGISTERED: 'MEDIUM', WEBAUTHN_AUTHENTICATION_FAILED: 'MEDIUM', WEBAUTHN_AUTHENTICATION_SUCCEEDED: 'LOW', WEBAUTHN_CREDENTIAL_REMOVED: 'MEDIUM', WEBAUTHN_CREDENTIAL_REVOKED: 'HIGH',
 };
 /** اثرانگشت دستگاه: هش کوتاهِ UA + زبان؛ خود UA ذخیره نمی‌شود. */
 export const deviceHash = (ua: string | null | undefined, lang: string | null | undefined) =>

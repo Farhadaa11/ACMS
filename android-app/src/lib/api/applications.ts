@@ -15,11 +15,12 @@ export async function listMyApplications(query: ApplicationsQuery = {}): Promise
   return parseApplicationsPage(await apiRequest<unknown>(`/api/my/applications${qs ? `?${qs}` : ''}`, { signal: query.signal }));
 }
 
-export type CreateApplicationInput = { serviceId: string; formData: Record<string, string>; notes?: string };
+export type CreateApplicationInput = { serviceId: string; formData: Record<string, string>; notes?: string; idempotencyKey: string };
 export type CreateApplicationResult = { trackingCode: string; requestId: string; fee?: number; identityReview?: string };
 /** Submits a citizen application to the shared ACMS backend. Ownership, identity and routing are server-derived. */
 export async function createApplication(input: CreateApplicationInput): Promise<CreateApplicationResult> {
   if (!/^[a-zA-Z0-9_-]{5,128}$/.test(input.serviceId)) throw new Error('شناسه خدمت معتبر نیست.');
+  if (!/^[a-zA-Z0-9_-]{16,128}$/.test(input.idempotencyKey)) throw new Error('کلید ثبت درخواست معتبر نیست.');
   if (!input.formData || typeof input.formData !== 'object' || Array.isArray(input.formData) || Object.keys(input.formData).length > 100) throw new Error('اطلاعات فرم معتبر نیست.');
   const formData: Record<string, string> = {};
   for (const [key, value] of Object.entries(input.formData)) {
@@ -28,7 +29,7 @@ export async function createApplication(input: CreateApplicationInput): Promise<
   }
   const body: Record<string, unknown> = { serviceId: input.serviceId, formData };
   if (typeof input.notes === 'string' && input.notes.trim()) body.notes = input.notes.trim().slice(0, 1000);
-  const result = await apiRequest<unknown>('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const result = await apiRequest<unknown>('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': input.idempotencyKey }, body: JSON.stringify(body) });
   if (!result || typeof result !== 'object') throw new Error('پاسخ ثبت درخواست معتبر نیست.');
   const r = result as Record<string, unknown>;
   if (typeof r.trackingCode !== 'string' || r.trackingCode.length < 6 || r.trackingCode.length > 40 || typeof r.requestId !== 'string' || r.requestId.length < 5 || r.requestId.length > 40) throw new Error('پاسخ ثبت درخواست معتبر نیست.');

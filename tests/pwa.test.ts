@@ -116,14 +116,45 @@ test('BranchPanel: timeZone field wired (default, input, empty value never sent 
 });
 
 
-test('homepage app download section: Android APK appears only when published; iPhone uses PWA instructions', () => {
+test('homepage app download modal: stays closed initially, supports accessible dismissal, and gates APK on availability', () => {
   const c = read('components/InstallAppSection.tsx');
-  assert.match(read('components/HomeClient.tsx'), /<InstallAppSection\/>/);
   const home = read('components/HomeClient.tsx');
-  assert.ok(home.indexOf('</footer>') < home.indexOf('<InstallAppSection/>'), 'ACMS MOBILE section must be below the footer, not in the header');
-  assert.match(c, /fetch\('\/downloads\/acms-android\.apk', \{method: 'HEAD'/);
-  assert.match(c, /دانلود اپلیکیشن اندروید \(APK\)/);
-  assert.match(c, /Add to Home Screen/);
+  assert.equal((home.match(/<InstallAppSection\b/g) || []).length, 1, 'homepage must render exactly one app download section');
+  assert.match(home, /id="news"[\s\S]*?id="tariffs"[\s\S]*?<\/section>\s*<InstallAppSection webAppUrl=\{webAppUrl\}\/>\s*<footer/, 'informational section must sit directly between tariffs and footer');
+  const header = home.slice(home.indexOf('<header'), home.indexOf('</header>'));
+  assert.equal((header.match(/className="appDownloadMenu"/g) || []).length, 1, 'header contains exactly one app download navigation action');
+  assert.match(header, /className="appDownloadMenu"[^>]*aria-haspopup="dialog"/, 'navigation action opens the modal');
+  assert.match(header, /دریافت اپلیکیشن/, 'navigation action uses the requested label');
+  assert.doesNotMatch(header, /<a[^>]*href="#download-app"/, 'legacy download link is removed');
+  assert.match(header, /n\.href!=='#download-app'[\s\S]*دانلود اپلیکیشن/, 'legacy theme menu entries are filtered to prevent duplicates');
+  const infoSectionStart = c.indexOf('<section id="download-app"');
+  const infoSectionEnd = c.indexOf('</section>', infoSectionStart);
+  const infoSection = c.slice(infoSectionStart, infoSectionEnd);
+  assert.ok(infoSectionStart >= 0 && infoSectionEnd > infoSectionStart, 'informational section is present');
+  assert.doesNotMatch(infoSection, /<(?:button|a)\b/, 'informational section contains no download or navigation controls');
+  assert.match(c, /style=\{\{order: 99\}\}/, 'section remains before the footer in theme-driven flex ordering');
+  assert.match(c, /const \[modalOpen, setModalOpen\] = useState\(false\)/, 'modal starts hidden');
+  assert.match(c, /createPortal\(/, 'modal is rendered in a portal');
+  assert.match(c, /<style jsx global>/, 'portal modal styles are global so they apply outside the component subtree');
+  assert.match(c, /role="dialog"[\s\S]*?aria-modal="true"/, 'modal exposes dialog semantics');
+  assert.match(c, /window\.addEventListener\(APP_DOWNLOAD_MODAL_EVENT, onOpenRequest\)/, 'modal opens only from the navigation event');
+  assert.match(home, /new CustomEvent\(APP_DOWNLOAD_MODAL_EVENT/, 'navigation dispatches the modal-open event');
+  assert.match(c, /className="acms-download-close" onClick=\{closeModal\}/, 'close button dismisses modal');
+  assert.match(c, /event\.target === event\.currentTarget[\s\S]*?closeModal\(\)/, 'backdrop closes while modal clicks do not');
+  assert.match(c, /event\.key === 'Escape'[\s\S]*?closeModalRef\.current\(\)/, 'Escape closes modal');
+  assert.match(c, /body\.style\.overflow = 'hidden'/, 'background scrolling is locked');
+  assert.match(c, /root\.style\.scrollBehavior = 'auto'[\s\S]*?window\.scrollTo\(0, scrollY\)/, 'closing restores the previous page position without smooth-scroll delay');
+  assert.match(c, /fetch\(APK_URL, \{method: 'HEAD', cache: 'no-store'\}\)/, 'availability is checked against the existing APK path');
+  assert.match(c, /response\.ok \? 'available' : 'unavailable'/);
+  assert.match(c, /apkState === 'available'[\s\S]*?href=\{APK_URL\} download/);
+  assert.match(c, /unavailable: 'فایل نصب اپلیکیشن هنوز منتشر نشده است\.'/);
+  assert.match(c, /webAppUrl && <div className="acms-app-info-address"/, 'configured web URL is displayed only when available');
+  assert.match(c, /webAction: 'ورود به نسخهٔ وب'/);
+  assert.match(c, /COPY: Record<Lang,/, 'copy is localized for supported languages');
+  assert.match(c, /dir=\{dir\}/, 'modal content follows the active language direction');
+  assert.match(c, /acms-app-info-grid,[\s\S]*?acms-app-guide-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'informational cards stack on mobile');
+  assert.match(c, /@media \(max-width: 760px\)/);
+  assert.match(c, /@media \(max-width: 480px\)/);
   assert.match(c, /beforeinstallprompt/);
   assert.match(c, /Safari/);
 });
