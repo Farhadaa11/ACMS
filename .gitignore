@@ -1,11 +1,16 @@
 node_modules
+node_modules.bak/
+node_modules.locked/
 .next
+.expo/
 .env
 .env.*
 !.env.example
 !.env.*.example
+.env.sqlite.example
 *.db
 *.db-journal
+*.bak
 storage
 
 storage/
@@ -16,11 +21,10 @@ storage/
 
 # Keep required empty runtime storage directories in deployment packages.
 !storage/
-!storage/backups/
+storage/**/*
+!storage/.gitkeep
 !storage/backups/.gitkeep
-!storage/documents/
 !storage/documents/.gitkeep
-!storage/media/
 !storage/media/.gitkeep
 
 # TypeScript build cache
@@ -37,3 +41,25 @@ android/app/debug.keystore
 signing.properties
 *.signing
 
+.neon
+
+# Logs, caches, and temporary files
+*.log
+logs/
+logs/*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.tmp/
+tmp/
+.temp/
+
+# Android release artifacts
+*.apk
+*.aab
+
+# Project archives and binary assets
+android-app-review.zip
+
+# Nested Android Git repository (preserved separately; not a submodule)
+android-app/.git/

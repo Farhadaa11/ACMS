@@ -1,0 +1,11 @@
+import { spawnSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+process.env.ACMS_DB_PROVIDER = 'postgresql';
+const pwd = fs.readFileSync('.env.postgres.local','utf8').match(/POSTGRES_PASSWORD="([^"]+)"/)[1];
+const url = `postgresql://acms_dev_user:${pwd}@127.0.0.1:5432/acms_dev`;
+process.env.DATABASE_URL = url;
+process.env.ACMS_POSTGRES_DATABASE_URL = url;
+const gen = spawnSync(process.execPath, ['scripts/generate-prisma.mjs', '--provider=postgresql'], { stdio: 'inherit', env: process.env });
+if (gen.status !== 0) process.exit(gen.status ?? 1);
+const child = spawn(process.execPath, ['scripts/run-next.mjs', 'dev'], { stdio: 'inherit', env: process.env });
+child.on('exit', (code) => process.exit(code ?? 0));
