@@ -1,0 +1,16 @@
+Independent package/version advisory cross-check (OSV-backed registry lookup)
+Timestamp: 2026-11-16
+
+Exact package versions:
+- next@15.5.29: package exists; 0 known vulnerabilities
+- sharp@0.35.5: package exists; 0 known vulnerabilities
+- zod@4.6.7: package exists; 0 known vulnerabilities
+- postcss@8.5.23: package exists; 0 known vulnerabilities
+
+Full package.json dependency/devDependency manifest scan:
+- Parsed packages: 20
+- Unique vulnerabilities: 0
+- Packages with vulnerabilities: 0
+
+Important limitation:
+No package-lock.json exists in this archive, so the transitive dependency graph has not yet been resolved. This check does not replace npm audit against the generated lockfile.

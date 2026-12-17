@@ -15,10 +15,12 @@ export async function GET(req:NextRequest){
  const [total,rows]=await Promise.all([
   db.consularRequest.count({where}),
   db.consularRequest.findMany({where,orderBy:{createdAt:q.sort==='old'?'asc':'desc'},skip:(q.page-1)*q.pageSize,take:q.pageSize,
-   select:{id:true,trackingCode:true,status:true,paymentStatus:true,createdAt:true,updatedAt:true,
+   select:{id:true,trackingCode:true,status:true,paymentStatus:true,createdAt:true,updatedAt:true,consulateId:true,processingConsulateId:true,
     service:{select:{title:true,code:true,fee:true}},
     invoices:{orderBy:{issuedAt:'desc'},take:1,select:{number:true,status:true,convertedAmount:true,convertedCurrency:true,validUntil:true}}}}),
  ]);
+ const officeIds=[...new Set(rows.flatMap(r=>[r.consulateId,(r as any).processingConsulateId]).filter(Boolean))] as string[];
+ const officeRows=officeIds.length?await db.consulate.findMany({where:{id:{in:officeIds}},select:{id:true,name:true}}):[];const officeName=new Map(officeRows.map(c=>[c.id,c.name]));
  const now=new Date();
  return NextResponse.json({page:q.page,pageSize:q.pageSize,total,pages:Math.max(1,Math.ceil(total/q.pageSize)),
   items:rows.map(r=>{const inv=r.invoices[0]||null;return{
@@ -26,6 +28,8 @@ export async function GET(req:NextRequest){
    status:r.status,statusFa:REQUEST_STATUS_FA[r.status]||r.status,
    paymentStatus:r.paymentStatus,paymentFa:PAYMENT_STATUS_FA[r.paymentStatus]||r.paymentStatus,
    createdAt:r.createdAt,lastChangeAt:r.updatedAt,
+   selectedConsulateId:r.consulateId??null,selectedConsulateName:r.consulateId?officeName.get(r.consulateId)??null:null,
+   processingConsulateId:(r as any).processingConsulateId??null,processingConsulateName:(r as any).processingConsulateId?officeName.get((r as any).processingConsulateId)??null:null,
    invoice:inv&&{number:inv.number,status:inv.status,amount:inv.convertedAmount,currency:inv.convertedCurrency,validUntil:inv.validUntil},
    nextAction:nextAction({status:r.status,paymentStatus:r.paymentStatus,fee:r.service.fee,invoice:inv},now)}})});
 }

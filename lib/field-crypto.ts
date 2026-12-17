@@ -6,7 +6,7 @@
 //   ID_HASH_KEY      کلید blind index (≥۳۲ بایت). مستقل و پایدار: تغییر آن شاخص‌های تکراری را بی‌اعتبار می‌کند.
 import {createCipheriv,createDecipheriv,createHash,createHmac,hkdfSync,randomBytes} from 'crypto';
 const PREFIX='enc:v1:';
-export const CTX={profileId:'ApplicantProfile.identityDocumentNumber',familyId:'FamilyMember.identityDocumentNumber',requestId:'ConsularRequest.nationalId',transferSenderId:'Transfer.sender.idNo'} as const;
+export const CTX={profileId:'ApplicantProfile.identityDocumentNumber',familyId:'FamilyMember.identityDocumentNumber',requestId:'ConsularRequest.nationalId',transferSenderId:'Transfer.sender.idNo',documentOcr:'Document.ocrData'} as const;
 export const isSealed=(v:unknown):v is string=>typeof v==='string'&&v.startsWith(PREFIX);
 
 type Env=Record<string,string|undefined>;

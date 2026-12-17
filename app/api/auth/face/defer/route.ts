@@ -3,6 +3,8 @@ import {db} from '@/lib/db';import {audit} from '@/lib/auth';import {clientIp} f
 import {finishLogin} from '@/lib/otp-login';import {homeOf} from '@/lib/login-flow';
 import {recordSecurityEvent} from '@/lib/security-events';
 import {readJson} from '@/lib/face/http';
+import {encText} from '@/lib/docs';
+import {retentionDays} from '@/lib/face/session-store';
 import {isDeferReason,canDeferRole,canDeferChallenge} from '@/lib/face-review-core';
 export const dynamic='force-dynamic';export const runtime='nodejs';
 const bad=(error:string,status=409)=>NextResponse.json({ok:false,error,retry:false},{status});
@@ -23,8 +25,10 @@ export async function POST(req:NextRequest){
   if(!canDeferRole(user.role))return bad('برای این نقش، تأیید چهره الزامی است و قابل رد شدن نیست.',403);
   // مصرف اتمی چالش: یک چالش فقط یک‌بار می‌تواند نشست بسازد.
   const used=await db.faceChallenge.updateMany({where:{id:ch.id,consumedAt:null},data:{consumedAt:new Date(),outcome:'REVIEW'}});
-  if(used.count!==1)return bad('چالش نامعتبر یا در حال پردازش است.');
-  await db.user.update({where:{id:user.id},data:{faceReviewStatus:'PENDING',faceReviewAt:new Date(),faceReviewReason:b.reason}});
+   if(used.count!==1)return bad('چالش نامعتبر یا در حال پردازش است.');
+   // بدون این رکورد، صف بررسی کارمند کاربر را بی‌reviewId نشان می‌دهد و تصمیم ممکن نیست.
+   await db.biometricEvidence.create({data:{challengeId:ch.id,purpose:'LOGIN',userId:user.id,outcome:'REVIEW',riskScore:0,reportEnc:encText(JSON.stringify({outcome:'REVIEW',risk:0,warnings:['DEFER:'+b.reason],deferred:true,reason:b.reason,at:new Date().toISOString()})),reviewStatus:'PENDING',retainUntil:new Date(Date.now()+retentionDays()*86_400_000)}});
+   await db.user.update({where:{id:user.id},data:{faceReviewStatus:'PENDING',faceReviewAt:new Date(),faceReviewReason:b.reason}});
   await finishLogin(user,`${ch.method||'PASSWORD'}_FACE_DEFERRED`);
   await audit(user.id,'FACE_DEFERRED',undefined,b.reason).catch(()=>{});
   await recordSecurityEvent('FACE_FAILED',{req,ip,userId:user.id,path:'/api/auth/face/defer',detail:'DEFERRED:'+b.reason}).catch(()=>{});

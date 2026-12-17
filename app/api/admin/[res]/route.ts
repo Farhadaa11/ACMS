@@ -62,12 +62,12 @@ export async function GET(req:NextRequest,{params}:C){
   else return forbidden();
   return NextResponse.json(await db.auditLog.findMany({where,include:{user:{select:{username:true}}},orderBy:{createdAt:'desc'},take:200}))}
 
- if(r==='departments')return NextResponse.json(await db.department.findMany({orderBy:{title:'asc'}}));
+ if(r==='departments'){if(!can(a,'case.review')&&!can(a,'staff.manage')&&!can(a,'branch.view'))return forbidden();return NextResponse.json(await db.department.findMany({orderBy:{title:'asc'}}))}
  if(r==='consulates'){
   const all=a.role==='SUPER_ADMIN'||a.role==='IT_ADMIN';
   if(!all&&!a.consulateId)return NextResponse.json([]);
   return NextResponse.json(await db.consulate.findMany({where:all?{}:{id:a.consulateId!},orderBy:{name:'asc'}}))}
- if(r==='announcements')return NextResponse.json(await db.announcement.findMany({orderBy:{createdAt:'desc'}}));
+ if(r==='announcements')return NextResponse.json(await db.announcement.findMany({where:(a.role==='SUPER_ADMIN'||a.role==='IT_ADMIN')?{}:{published:true},orderBy:{createdAt:'desc'}}));
 
  if(r==='export'){
   if(!can(a,'export.data'))return forbidden();const sc=await scopeOf(a);if(!sc)return forbidden();

@@ -12,7 +12,7 @@ export async function POST(req:NextRequest){const b=await req.json().catch(()=>n
  if(act==='savePeriod'){const p=period.safeParse(b);if(!p.success)return badInput();const {action:_a,id,...d}=p.data;
   try{if(id)await db.historyPeriod.update({where:{id},data:d});else await db.historyPeriod.create({data:d})}catch{return badInput('نامک (slug) تکراری یا مورد نامعتبر است.')}
   await audit(u.id,'HISTORY_PERIOD_SAVED',d.slug);return NextResponse.json({ok:true})}
- if(act==='deletePeriod'){const id=String(b.id||'');if(await db.historyItem.count({where:{periodId:id}}))return badInput('این دوره دارای مورد است؛ ابتدا موارد را منتقل کنید.');await db.historyPeriod.deleteMany({where:{id}});await audit(u.id,'HISTORY_PERIOD_DELETED',id);return NextResponse.json({ok:true})}
+ if(act==='deletePeriod'){const id=String(b.id||'');if(await db.historyItem.count({where:{periodId:id}}))return badInput('این دوره دارای مورد است؛ ابتدا موارد را منتقل کنید.');const del=await db.historyPeriod.deleteMany({where:{id}});if(!del.count)return badInput('یافت نشد.');await audit(u.id,'HISTORY_PERIOD_DELETED',id);return NextResponse.json({ok:true})}
  if(act==='saveItem'){const p=item.safeParse(b);if(!p.success)return badInput();const {action:_a,id,...d}=p.data;
   if(id){const cur=await db.historyItem.findUnique({where:{id}});if(!cur)return badInput('مورد یافت نشد.');
    // هر ویرایش محتوایی، مورد تأییدشده را به «در انتظار» برمی‌گرداند تا دوباره بازبینی شود.
@@ -25,7 +25,7 @@ export async function POST(req:NextRequest){const b=await req.json().catch(()=>n
    if(miss.length)return badInput('پیش از تأیید باید تکمیل شود: '+miss.join('، '))}
   if(p.data.status==='REJECTED'&&!p.data.reason)return badInput('دلیل رد الزامی است.');
   await db.historyItem.update({where:{id:it.id},data:{status:p.data.status,rejectReason:p.data.status==='REJECTED'?p.data.reason:null,reviewedById:u.id,reviewedAt:new Date()}});await audit(u.id,'HISTORY_ITEM_'+p.data.status,it.id,p.data.reason);return NextResponse.json({ok:true})}
- if(act==='deleteItem'){await db.historyItem.deleteMany({where:{id:String(b.id||'')}});await audit(u.id,'HISTORY_ITEM_DELETED',String(b.id));return NextResponse.json({ok:true})}
+ if(act==='deleteItem'){const id=String(b.id||'');if(!id)return badInput();const del=await db.historyItem.deleteMany({where:{id}});if(!del.count)return badInput('یافت نشد.');await audit(u.id,'HISTORY_ITEM_DELETED',id);return NextResponse.json({ok:true})}
  if(act==='search'){const q=String(b.q||'').trim();if(q.length<2)return badInput('عبارت جست‌وجو کوتاه است.');const r=await searchImages(q,Number(b.page||1));return NextResponse.json(r,{status:r.ok?200:502})}
  if(act==='import'){ // فقط شناسه‌ی Openverse از کلاینت پذیرفته می‌شود؛ نشانی تصویر را سرور خودش از API رسمی می‌گیرد (جلوگیری از SSRF)
   const d=await imageDetail(String(b.providerId||''));if(!d||!d.url)return badInput('تصویر در Openverse یافت نشد.');

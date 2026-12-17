@@ -101,7 +101,7 @@ def ts_field(f):
 def header(rtl):
     return [dict(kind='text',key='fileNo',x1=44,x2=118,y=55),dict(kind='text',key='date',x1=484,x2=560,y=55)] if rtl else [dict(kind='text',key='fileNo',x1=487,x2=560,y=55),dict(kind='text',key='date',x1=47,x2=120,y=55)]
 def build(n):
-    d,code=FORMS[n];f=glob.glob('/mnt/user-data/uploads/%s_*.pdf'%n)[0];pdf=pdfplumber.open(f);notes=[]
+    d,code=FORMS[n];f=find_pdf(n);pdf=pdfplumber.open(f);notes=[]
     pages={}
     # English fields computed against itself too (pe→pe) so geometry is exact
     for pe,pl,rtl in [(4,0,True),(5,1,True),(4,2,True),(5,3,True),(4,4,False),(5,5,False)]:

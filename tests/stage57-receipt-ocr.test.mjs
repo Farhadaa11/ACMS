@@ -35,10 +35,12 @@ test('Stage 57 hardening: bank trace is stored canonical so @unique cannot be by
  assert.doesNotMatch(s,/bankTraceNumber:parsed\.data\.receiptRef/);
 });
 test('Stage 57 hardening: OCR client refuses redirects, plain HTTP in production and oversized responses',()=>{
- const s=read('lib/identity/ocr.ts');
- assert.equal((s.match(/fetch\(url,\{method:'POST',redirect:'error'/g)||[]).length,2);
- assert.match(s,/NODE_ENV!=='production'/);
- assert.match(s,/MAX_OCR_RESPONSE/);
+ const s=read('lib/identity/ocr-client.ts');
+ assert.match(s,/fetch\(url,\s*\{/);
+ assert.match(s,/method:'POST',\s*redirect:'error'|method: 'POST',\s*redirect: 'error'/);
+ assert.match(s,/NODE_ENV !== 'production'/);
+ assert.match(s,/MAX_RESPONSE_CHARS/);
+ assert.match(s,/cache: 'no-store'/);
 });
 
 test('Stage 57: route rejects receipts paid before the first invoice of the request',()=>{

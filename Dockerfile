@@ -45,7 +45,10 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
     DOC_ENC_KEY=build-only-document-key-0123456789-abcdef \
     BACKUP_ENC_KEY=build-only-backup-key-0123456789 \
     ID_ENC_KEY=build-only-identity-encryption-0123456789 \
-    ID_HASH_KEY=build-only-identity-hash-key-9876543210
+    ID_HASH_KEY=build-only-identity-hash-key-9876543210 \
+    CRON_SECRET=build-only-cron-secret-0123456789-abcdef \
+    MOBILE_TOKEN_PEPPER=build-only-mobile-token-pepper-0123456789 \
+    ACMS_REQUIRE_VERIFICATION_VIDEO=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
@@ -58,7 +61,7 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     PORT=3000
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates openssl \
+    && apt-get install -y --no-install-recommends ca-certificates openssl ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app/storage/backups /app/storage/documents /app/storage/media \
     && chown -R node:node /app

@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 // اعتبارسنجی اینجا فقط راحتی کاربر است؛ مرجع تصمیم، سرور است (lib/upload-guard.ts).
 export type OcrState={status:'IDLE'|'UPLOADING'|'EXTRACTED'|'MANUAL_REQUIRED'|'ERROR';numberMatch?:boolean|null;nameMatch?:boolean|null};
 const MAX=5*1024*1024;const OK=['image/jpeg','image/png','application/pdf'];
-const OCR_TEXT:Record<OcrState['status'],string>={IDLE:'',UPLOADING:'در حال بارگذاری و پردازش OCR…',EXTRACTED:'OCR: اطلاعات مدرک استخراج شد.',MANUAL_REQUIRED:'OCR: استخراج خودکار انجام نشد؛ کارمند مدرک را دستی بررسی می‌کند.',ERROR:'OCR: خطا در پردازش؛ کارمند مدرک را دستی بررسی می‌کند.'};
+const OCR_TEXT:Record<OcrState['status'],string>={IDLE:'',UPLOADING:'در حال بارگذاری و پردازش OCR…',EXTRACTED:'OCR: اطلاعات مدرک استخراج شد.',MANUAL_REQUIRED:'OCR: استخراج خودکار انجام نشد؛ کارمند مدرک را دستی بررسی می‌کند.',ERROR:'OCR: خطای فنی در پردازش رخ داد (به مدرک شما مربوط نیست). می‌توانید تصویر واضح‌تری جایگزین کنید و دوباره بفرستید؛ در غیر این صورت کارمند مدرک را دستی بررسی می‌کند.'};
 export default function DocumentUploader({value,onChange,disabled,ocr}:{value:File|null;onChange:(f:File|null)=>void;disabled?:boolean;ocr?:OcrState}){
  const cam=useRef<HTMLInputElement>(null),img=useRef<HTMLInputElement>(null),pdf=useRef<HTMLInputElement>(null);
  const [err,setErr]=useState('');const [url,setUrl]=useState<string|null>(null);
@@ -36,5 +36,6 @@ export default function DocumentUploader({value,onChange,disabled,ocr}:{value:Fi
     <button type="button" className="btn" disabled={disabled} onClick={()=>{onChange(null);setErr('')}}>حذف</button>
    </div></div>}
   {ocr&&ocr.status!=='IDLE'&&<div role="status" style={{fontSize:13,color:ocr.status==='ERROR'?'#a34b24':'#167447'}}>{OCR_TEXT[ocr.status]}
-   {ocr.status==='EXTRACTED'&&<>{ocr.numberMatch===false&&<div style={{color:'#a34b24'}}>⚠ شمارهٔ مدرک با شمارهٔ واردشده یکسان نیست.</div>}{ocr.nameMatch===false&&<div style={{color:'#a34b24'}}>⚠ نام روی مدرک با نام واردشده یکسان نیست.</div>}</>}</div>}
+   {ocr.status==='EXTRACTED'&&<>{ocr.numberMatch===false&&<div style={{color:'#a34b24'}}>⚠ شمارهٔ مدرک با شمارهٔ واردشده یکسان نیست.</div>}{ocr.nameMatch===false&&<div style={{color:'#a34b24'}}>⚠ نام روی مدرک با نام واردشده یکسان نیست.</div>}</>}
+   {(ocr.status==='ERROR'||ocr.status==='MANUAL_REQUIRED')&&<div>برای تلاش دوباره، «جایگزینی فایل» را بزنید و تصویر صاف‌تر و واضح‌تری (بدون سایه و انعکاس) انتخاب کنید.</div>}</div>}
  </div>}

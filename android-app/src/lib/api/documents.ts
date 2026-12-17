@@ -14,6 +14,9 @@ export type UploadDocumentInput = {
   requestId: string; category: 'TAZKIRA' | 'PASSPORT' | 'AMAYESH';
   file: { uri: string; name: string; size: number; type: string };
 };
+/** Server-side document-recognition verdict (same contract as Web). Local checks never replace it: an upload is only stored after the server accepts it, and stays PENDING for staff review. */
+export type DocumentVerification = { state: string; detectedType?: string; confidence?: number };
+export type UploadDocumentResult = { id: string; version: number; verification?: DocumentVerification };
 
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -28,7 +31,7 @@ export async function fetchDocuments(requestId: string): Promise<DocumentsRespon
   if (!validateResponse(payload)) throw new Error('ساختار پاسخ مدارک معتبر نیست.');
   return parseDocumentsResponse(payload) as DocumentsResponse;
 }
-export async function uploadDocument(input: UploadDocumentInput): Promise<{ id: string; version: number }> {
+export async function uploadDocument(input: UploadDocumentInput): Promise<UploadDocumentResult> {
   const requestId = assertSafeIdentifier(input.requestId.trim());
   const category = validateDocumentKind(input.category);
   validateDocumentUploadMetadata(input.file, MAX_BYTES);
@@ -47,7 +50,11 @@ export async function uploadDocument(input: UploadDocumentInput): Promise<{ id: 
   if (!payload || typeof payload !== 'object' || typeof (payload as any).id !== 'string' || !Number.isInteger((payload as any).version)) {
     throw new Error('پاسخ ثبت مدرک معتبر نیست.');
   }
-  return { id: (payload as any).id, version: (payload as any).version };
+  const rawVerification = (payload as any).verification;
+  const verification = rawVerification && typeof rawVerification === 'object' && typeof rawVerification.state === 'string'
+    ? { state: rawVerification.state, detectedType: typeof rawVerification.detectedType === 'string' ? rawVerification.detectedType : undefined, confidence: typeof rawVerification.confidence === 'number' ? rawVerification.confidence : undefined }
+    : undefined;
+  return { id: (payload as any).id, version: (payload as any).version, verification };
 }
 function asErrorPayload(value: unknown): { error?: string; code?: string; requestId?: string } {
   if (!value || typeof value !== 'object') return {};

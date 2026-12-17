@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';import Link from 'next/link';
 import {REQUEST_STATUS_FA,PAYMENT_STATUS_FA,NEXT_ACTION_FA,type NextAction} from '@/lib/my-applications-core';
-type Item={id:string;trackingCode:string;service:string;status:string;statusFa:string;paymentStatus:string;paymentFa:string;createdAt:string;lastChangeAt:string;invoice:{number:string;status:string;amount:number;currency:string;validUntil:string}|null;nextAction:NextAction};
+type Item={id:string;trackingCode:string;service:string;status:string;statusFa:string;paymentStatus:string;paymentFa:string;createdAt:string;lastChangeAt:string;selectedConsulateName?:string|null;processingConsulateName?:string|null;invoice:{number:string;status:string;amount:number;currency:string;validUntil:string}|null;nextAction:NextAction};
 const fa=(n:number)=>Number(n||0).toLocaleString('fa-IR');const d=(s:string)=>new Date(s).toLocaleDateString('fa-IR');
 const tone=(s:string)=>s==='REJECTED'?'#b3261e':s==='NEEDS_CORRECTION'?'#b26a00':s==='COMPLETED'||s==='READY_FOR_PICKUP'||s==='ISSUED'?'#1b7f3b':'#0b66c3';
 export default function MyApplications(){
@@ -30,7 +30,7 @@ export default function MyApplications(){
  {loading?<p>در حال بارگذاری…</p>:items.length===0?<div className="formNotice">درخواستی یافت نشد. <Link href="/register">ثبت درخواست جدید</Link></div>:
  <div style={{display:'grid',gap:10}}>{items.map(i=>{const a=act(i);return <div key={i.id} className="documentUploadCard">
   <div className="documentUploadHead"><strong>{i.service}</strong><span style={{color:tone(i.status),fontWeight:700}}>{i.statusFa}</span></div>
-  <small dir="ltr">{i.trackingCode}</small>
+  <small dir="ltr">{i.trackingCode}</small>{i.selectedConsulateName&&<div><small>دفتر کنسولی: {i.selectedConsulateName}{i.processingConsulateName&&i.processingConsulateName!==i.selectedConsulateName?` · مرکز پردازش: ${i.processingConsulateName}`:''}</small></div>}
   <small>ثبت: {d(i.createdAt)} — آخرین تغییر: {d(i.lastChangeAt)}</small>
   <small>پرداخت: {i.paymentFa}{i.invoice?` — فاکتور ${i.invoice.number}: ${fa(i.invoice.amount)} ${i.invoice.currency==='IRR'?'ریال':'تومان'}`:''}</small>
   <small>اقدام بعدی: <b>{NEXT_ACTION_FA[i.nextAction]}</b></small>

@@ -16,14 +16,28 @@ const weekend=()=>(process.env.SLA_WEEKEND??'5').split(',').map(Number).filter(n
 export async function GET(req:NextRequest){
  const u=await requireRole(ROLES);if(!u)return no();
  const sc=await requestScope(u);if(!sc)return no();
- const code=req.nextUrl.searchParams.get('service');
+ // خواندن صف مستلزم مجوز است (همانند PATCH): case.review برای صف پرونده‌ها؛ finance.view فقط برای نظارت مالی در محدودهٔ دسترسی.
+ const perms=(sc.perms??[]) as string[];
+ if(!perms.includes('case.review')&&!perms.includes('finance.view'))return no();
+ const qp=req.nextUrl.searchParams;
+ const code=qp.get('service');
  const where:any=code?{...sc.where,service:{...(sc.where.service||{}),code}}:{...sc.where};
+ const q=(qp.get('q')||'').trim().slice(0,80);if(q){const scopeOr=where.OR;delete where.OR;where.AND=[...(scopeOr?[{OR:scopeOr}]:[]),{OR:[{trackingCode:{contains:q}},{applicantName:{contains:q}}]}]}
+ const st=qp.get('status');if(st&&REQUEST_STATUSES.includes(st as any))where.status=st;
+ const officeId=(qp.get('consulateId')||'').slice(0,64);if(officeId)where.consulateId=officeId;
+ const procId=(qp.get('processingConsulateId')||'').slice(0,64);if(procId)where.processingConsulateId=procId;
+ const fromD=qp.get('from')?new Date(qp.get('from') as string):null,toD=qp.get('to')?new Date(qp.get('to') as string):null;
+ if((fromD&&!Number.isNaN(+fromD))||(toD&&!Number.isNaN(+toD)))where.createdAt={...((fromD&&!Number.isNaN(+fromD))?{gte:fromD}:{}),...((toD&&!Number.isNaN(+toD))?{lte:toD}:{})};
  // پرونده تا تأیید مالی در صف اجرایی بخش‌ها ظاهر نمی‌شود؛ مالیه و مدیران ارشد امکان نظارت دارند.
  if(!['SUPER_ADMIN','CONSULAR_ADMIN','FINANCE'].includes(u.role))where.paymentStatus='PAID';
- const rows=await db.consularRequest.findMany({where,include:{service:{select:{title:true,estimatedDays:true}}},orderBy:{createdAt:'desc'},take:200});
+ const rows=await db.consularRequest.findMany({where,include:{service:{select:{title:true,code:true,fee:true,estimatedDays:true}}},orderBy:{createdAt:'desc'},take:200});
  const now=new Date(),wk=weekend();
  // فیلد sla به پاسخ افزوده شده است؛ فیلدهای قبلی بدون تغییرند
- return json(rows.map(r=>({...r,sla:slaState({createdAt:r.createdAt,estimatedDays:r.service.estimatedDays,status:r.status,now,weekend:wk})})) as any);
+ // D-02: FINANCE list rows are whitelisted financial references only (no formData, phone, nationalId, notes, identityReview, user linkage).
+ if(u.role==='FINANCE')return json(rows.map(r=>({id:r.id,trackingCode:r.trackingCode,applicantName:r.applicantName,status:r.status,paymentStatus:r.paymentStatus,createdAt:r.createdAt,updatedAt:(r as any).updatedAt,service:r.service,sla:slaState({createdAt:r.createdAt,estimatedDays:r.service.estimatedDays,status:r.status,now,weekend:wk})})));
+ const officeIds=[...new Set(rows.flatMap(r=>[r.consulateId,(r as any).processingConsulateId]).filter(Boolean))] as string[];
+ const officeRows=officeIds.length?await db.consulate.findMany({where:{id:{in:officeIds}},select:{id:true,name:true}}):[];const officeName=new Map(officeRows.map(c=>[c.id,c.name]));
+ return json(rows.map(r=>({...r,consulateName:r.consulateId?officeName.get(r.consulateId)??null:null,processingConsulateName:(r as any).processingConsulateId?officeName.get((r as any).processingConsulateId)??null:null,sla:slaState({createdAt:r.createdAt,estimatedDays:r.service.estimatedDays,status:r.status,now,weekend:wk})})) as any);
 }
 
 export async function PATCH(req:NextRequest){

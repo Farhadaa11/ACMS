@@ -1,0 +1,3 @@
+models 51 relations(FK) 25
+onDelete distribution Counter({'Cascade': 14, 'default': 11})
+ISSUES 0

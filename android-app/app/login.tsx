@@ -42,6 +42,9 @@ export default function LoginScreen() {
   const [error, setError] = useState('');
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [faceChallengeId, setFaceChallengeId] = useState<string | null>(null);
+  const [faceSteps, setFaceSteps] = useState<string[]>([]);
+  const [faceVoiceCode, setFaceVoiceCode] = useState('');
+  const [faceExpiresAt, setFaceExpiresAt] = useState('');
   const [code, setCode] = useState('');
   const t = translations[lang];
   const rtl = lang !== 'en';
@@ -54,13 +57,13 @@ export default function LoginScreen() {
     try {
       const outcome = await mobileLogin(username, password);
       if (outcome.kind === 'mfa') { setChallengeId(outcome.challengeId); setCode(''); }
-      else if (outcome.kind === 'face-required') { setFaceChallengeId(outcome.challengeId); setError(''); }
+      else if (outcome.kind === 'face-required') { setFaceChallengeId(outcome.challengeId); setFaceSteps(outcome.steps ?? []); setFaceVoiceCode(outcome.voiceCode ?? ''); setFaceExpiresAt(outcome.expiresAt ?? ''); setError(''); }
       else router.replace('/(tabs)/home');
     }
     catch (e) { setError(errors[lang][e instanceof MobileAuthError ? e.code : 'SERVER_ERROR']); }
     finally { setBusy(false); setPassword(''); }
   };
-  const resetMfa = () => { setChallengeId(null); setFaceChallengeId(null); setCode(''); setError(''); };
+  const resetMfa = () => { setChallengeId(null); setFaceChallengeId(null); setFaceSteps([]); setFaceVoiceCode(''); setFaceExpiresAt(''); setCode(''); setError(''); };
   const openSignup = async () => {
     setError('');
     try { await Linking.openURL(signupUrl()); }
@@ -101,7 +104,7 @@ export default function LoginScreen() {
         </> : faceChallengeId ? <>
           <Text accessibilityRole="header" style={[s.label, align]}>{faceText[lang].title}</Text>
           <Text style={[s.hint, align]}>{faceText[lang].hint}</Text>
-          <ACMSButton label={faceText[lang].verify} onPress={() => { setError(''); router.replace('/face-verify'); }} />
+          <ACMSButton label={faceText[lang].verify} onPress={() => { setError(''); router.replace({ pathname: '/face-verify', params: { challengeId: faceChallengeId, steps: JSON.stringify(faceSteps), voiceCode: faceVoiceCode, expiresAt: faceExpiresAt } }); }} />
           <ACMSButton label={faceText[lang].back} onPress={resetMfa} variant="secondary" />
         </> : <>
         <Text style={[s.label, align]}>{t.username}</Text>

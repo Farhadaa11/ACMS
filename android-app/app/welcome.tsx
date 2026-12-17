@@ -5,6 +5,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as SecureStore from 'expo-secure-store';
 import { color, branding, type, radius } from '../src/ui/theme';
 import { OfficialHeader, Flag } from '../src/components/branding';
+import { QURAN_AUDIO_URL } from '../src/lib/mediaSources';
 
 const steps = [
   { lang: 'fa', dir: 'rtl' as const, heading: 'خوش آمدید به خدمات کنسولی آنلاین سفارت امارت اسلامی افغانستان.', message: 'لطفاً اطلاعات خود را با دقت و به‌صورت صحیح وارد نمایید.', audio: require('../assets/audio/welcome-fa.mp3') },
@@ -18,7 +19,7 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const player = useAudioPlayer(steps[0].audio);
   const status = useAudioPlayerStatus(player);
-  const quranPlayer = useAudioPlayer({ uri: 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/671.mp3' });
+  const quranPlayer = useAudioPlayer({ uri: QURAN_AUDIO_URL });
   const quranStatus = useAudioPlayerStatus(quranPlayer);
   const [quranPlaying, setQuranPlaying] = useState(false);
   const [index, setIndex] = useState(0);

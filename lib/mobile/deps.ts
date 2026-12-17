@@ -10,7 +10,7 @@ import { prismaChallengeStore, prismaDeviceStore, prismaSessionStore } from './p
 import { isLocked } from '@/lib/login-policy';
 import { recordLoginFailure } from '@/lib/login-failure';
 import { tempPasswordStatus } from '@/lib/biometric-access-core';
-import { otpRequirement, startEmailOtpChallenge, startOtpChallenge, verifyOtpChallenge } from '@/lib/otp-login';
+import { otpRequirement, startOtpChallenge, verifyOtpChallenge } from '@/lib/otp-login';
 
 
 function required(name: string): string {
@@ -53,24 +53,19 @@ export function getMobileDeps(): LoginDeps {
         return { status: 'OK', user: { id: u.id, role: u.role } };
       }
       const otp = await otpRequirement(u);
-      const emailOtpEnabled = String(process.env.EMAIL_OTP_ENABLED || 'false').toLowerCase() === 'true'
-        && !!(process.env.RESEND_API_KEY && process.env.OTP_EMAIL_FROM && u.email && u.emailVerifiedAt);
-      if (otp === 'BLOCK' && !emailOtpEnabled) {
+      if (otp === 'BLOCK') {
         await audit(u.id, 'MOBILE_LOGIN_BLOCKED', 'mobile-auth', 'otp-policy:BLOCK');
         return { status: 'MFA_SETUP_REQUIRED', user: { id: u.id, role: u.role } };
       }
       if (otp !== 'NONE') {
-        const useEmail = emailOtpEnabled;
-        const sent = useEmail
-          ? await startEmailOtpChallenge(u.id, u.email!, ip, challengeId)
-          : await startOtpChallenge(u.id, ip, challengeId);
+        const sent = await startOtpChallenge(u.id, ip, challengeId);
         if (!sent.ok) {
           await audit(u.id, 'MOBILE_LOGIN_BLOCKED', 'mobile-auth', `otp-send:${sent.reason}`);
           return sent.reason === 'RATE'
             ? { status: 'MFA_RATE_LIMITED', user: { id: u.id, role: u.role } }
             : { status: 'MFA_DELIVERY_FAILED', user: { id: u.id, role: u.role } };
         }
-        await audit(u.id, 'MOBILE_OTP_SENT', 'mobile-auth', useEmail ? 'EMAIL' : 'RUBIKA');
+        await audit(u.id, 'MOBILE_OTP_SENT', 'mobile-auth', 'RUBIKA');
         return { status: 'MFA_REQUIRED', user: { id: u.id, role: u.role } };
       }
       await db.user.update({ where: { id: u.id }, data: { failedLogins: 0, lockedUntil: null } });

@@ -51,7 +51,7 @@ test('regression: scalar columns previously dropped by the stale source client a
 
 // ---- detector sensitivity: these prove the checks fail on REAL differences, not just pass on today's files ----
 test('detector: removing a model from the PostgreSQL schema is reported as a difference', () => {
-  const broken = pg.replace(/^model PassportFamilyMemberApplication \{[\s\S]*?^\}\n/m, '').replace(/^\s*passportMembers .*\n/m, '');
+  const broken = pg.replace(/^model PassportFamilyMemberApplication \{[\s\S]*?^\}\r?\n/m, '').replace(/^\s*passportMembers .*\r?\n/m, '');
   assert.equal(comparePrismaSchemas(main, broken).equal, false);
 });
 test('detector: a changed field type/default in PostgreSQL is reported', () => {

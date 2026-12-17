@@ -3,9 +3,14 @@ import { apiRequest } from './client';
 /** DTO for the verified citizen account GET /api/account response. */
 export type AccountUser = { username?: string; fullName?: string | null; phone?: string | null };
 export type AccountProfile = {
-  fatherName?: string; dateOfBirth?: string; gender?: string; nationality?: string;
+  fatherName?: string; grandfatherName?: string; placeOfBirth?: string; secondaryPhone?: string;
+  dateOfBirth?: string; gender?: string; nationality?: string;
   residenceCountry?: string; residenceCity?: string; address?: string; postalCode?: string;
+  addressProvince?: string; addressDistrict?: string; addressNeighborhood?: string; addressStreet?: string;
+  addressAlley?: string; addressHouseNumber?: string; deliveryInstructions?: string; deliveryAddress?: string;
+  deliveryRecipientName?: string; deliveryRecipientPhone?: string;
   identityDocumentType?: string; identityDocumentNumber?: string; householdType?: string | null;
+  registrationIdentityCheckStatus?: string | null; registrationIdentityCheckAt?: string | null;
 } | null;
 export type AccountMessage = { id: string; requestId?: string | null; body: string; createdAt: string };
 export type AccountSnapshot = {
@@ -29,6 +34,10 @@ export type ProfileUpdate = {
   fullName: string; phone: string; fatherName: string; dateOfBirth: string; gender: string;
   nationality: string; residenceCountry: string; residenceCity: string; address: string;
   postalCode: string; identityDocumentType: string; identityDocumentNumber: string; expectedUpdatedAt: string;
+  grandfatherName?: string; placeOfBirth?: string; secondaryPhone?: string;
+  addressProvince?: string; addressDistrict?: string; addressNeighborhood?: string; addressStreet?: string;
+  addressAlley?: string; addressHouseNumber?: string; deliveryInstructions?: string; deliveryAddress?: string;
+  deliveryRecipientName?: string; deliveryRecipientPhone?: string;
 };
 export function updateMyProfile(input: ProfileUpdate): Promise<{ ok: true; profileVersion: string }> {
   return apiRequest<{ ok: true; profileVersion: string }>('/api/account', {

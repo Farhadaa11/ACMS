@@ -48,6 +48,14 @@ export async function GET(req:NextRequest){
  const faceCapture=documents.find(d=>d.category==='FACE_CAPTURE')||null;
 
  await audit(a.id,'FINANCE_CASE_VIEWED',r.trackingCode).catch(()=>undefined);
+ // D-02 role split: FINANCE receives only whitelisted financial fields (no form values, phone, national ID, identity review, notes, face capture, or event messages).
+ if(a.role==='FINANCE'){
+  const finInvoices=r.invoices.map((i:any)=>({id:i.id,number:i.number,status:i.status,convertedAmount:i.convertedAmount,convertedCurrency:i.convertedCurrency,discountAmount:i.discountAmount,discountReason:i.discountReason,voidReason:i.voidReason,issuedAt:i.issuedAt,validUntil:i.validUntil}));
+  const finPayments=payments.map((p:any)=>({id:p.id,reference:p.reference,amount:p.amount,currency:p.currency,status:p.status,rejectReason:p.rejectReason,receiptDateMatch:p.receiptDateMatch,receiptAmountMatch:p.receiptAmountMatch,receiptTraceMatch:p.receiptTraceMatch,receiptBankMatch:p.receiptBankMatch,createdAt:p.createdAt,ocr:p.ocr}));
+  return NextResponse.json({financeView:true,
+   request:{id:r.id,trackingCode:r.trackingCode,applicantName:r.applicantName,status:r.status,paymentStatus:r.paymentStatus,createdAt:r.createdAt,service:{title:r.service.title,code:r.service.code,fee:r.service.fee}},
+   form:[],invoices:finInvoices,payments:finPayments,documents,faceCapture:null,events:r.events.map(e=>({status:e.status,createdAt:e.createdAt}))});
+ }
  return NextResponse.json({
   request:{id:r.id,trackingCode:r.trackingCode,applicantName:r.applicantName,phone:r.phone,nationalIdMasked:nid?mask(nid):null,status:r.status,paymentStatus:r.paymentStatus,
    identityReview:r.identityReview,assignedOffice:r.assignedOffice,notes:r.notes,createdAt:r.createdAt,service:{title:r.service.title,code:r.service.code,fee:r.service.fee}},

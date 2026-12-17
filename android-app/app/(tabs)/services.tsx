@@ -29,7 +29,7 @@ function FieldInput({ field, value, error, rtl, onChange }: { field: FormField; 
         {field.type === 'select'
           ? <View style={[s.options, rowDir(rtl)]}>{(field.options || []).map((o) => <Pressable key={o} accessibilityRole="radio" accessibilityState={{ selected: value === o }} onPress={() => onChange(o)} style={[s.option, value === o && s.optionOn]}><Text style={[s.optionText, value === o && { color: color.onBrand }]}>{o}</Text></Pressable>)}</View>
           : <TextInput value={typeof value === 'string' ? value : ''} onChangeText={onChange} multiline={field.type === 'textarea'} accessibilityLabel={field.label}
-              keyboardType={field.type === 'number' ? 'numeric' : 'default'} placeholder={field.type === 'date' ? 'YYYY-MM-DD' : undefined} style={[s.input, field.type === 'textarea' && s.multiline, error ? s.inputError : null, dir(field.type === 'number' || field.type === 'date' ? false : rtl)]} />}
+              keyboardType={field.type === 'number' || field.type === 'phone' || field.type === 'year' ? 'numeric' : field.type === 'tazkira' ? 'numbers-and-punctuation' : 'default'} placeholder={field.type === 'date' ? 'YYYY-MM-DD' : undefined} style={[s.input, field.type === 'textarea' && s.multiline, error ? s.inputError : null, dir(field.type === 'number' || field.type === 'date' ? false : rtl)]} />}
       </>}
     {error ? <Text style={[s.error, dir(rtl)]} accessibilityRole="alert">{error}</Text> : null}
   </View>;

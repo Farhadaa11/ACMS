@@ -71,6 +71,11 @@ model Service {
   departmentId String?
   formSchema String @default("[]")
   audience String @default("") // AFGHAN | NON_AFGHAN؛ خالی = قاعدهٔ قدیمی (کد VISA ← غیرافغان). scripts/backfill-audience.ts
+  unavailableMessage String @default("")
+  centralized Boolean @default(false)
+  centralConsulateId String?
+  activateAt DateTime?
+  deactivateAt DateTime?
   createdAt DateTime @default(now())
   requests ConsularRequest[]
   consulateServices ConsulateService[]
@@ -91,6 +96,7 @@ model ConsularRequest {
   clientSubmissionId String?
   assignedOffice String @default("تهران")
   consulateId String?
+  processingConsulateId String?
   formData String @default("{}")
   identityReview String @default("NONE") // NONE | PENDING | APPROVED | REJECTED (تأیید هویت دستی توسط کارمند)
   identityReviewBy String?
@@ -116,6 +122,7 @@ model ConsularRequest {
   @@index([createdAt])
   @@index([serviceId, status, createdAt])
   @@index([consulateId, status, createdAt])
+  @@index([processingConsulateId, status, createdAt])
   @@index([paymentStatus, updatedAt])
   @@index([userId, createdAt])
   @@unique([userId, clientSubmissionId])
@@ -153,6 +160,11 @@ model Document {
   uploadedById String?
   sha256 String?
   scan String @default("NOT_SCANNED")
+  ocrStatus String @default("PENDING") // PENDING | EXTRACTED | MANUAL_REQUIRED | ERROR
+  ocrData String? // sealed JSON: fields+confidences+comparisons (field-crypto CTX.documentOcr)
+  enhancedStoredName String?
+  ocrEngine String?
+  ocrProcessedAt DateTime?
   createdAt DateTime @default(now())
   request ConsularRequest @relation(fields:[requestId], references:[id], onDelete:Cascade)
   accessGrants DocumentAccessGrant[]
@@ -353,6 +365,21 @@ model ApplicantProfile {
   householdType String? // SOLO | FAMILY; انتخاب اولیهٔ شهروند
   passportNumber String?
   photoDocumentId String?
+  grandfatherName String?
+  placeOfBirth String?
+  secondaryPhone String?
+  addressProvince String?
+  addressDistrict String?
+  addressNeighborhood String?
+  addressStreet String?
+  addressAlley String?
+  addressHouseNumber String?
+  deliveryInstructions String?
+  deliveryAddress String?
+  deliveryRecipientName String?
+  deliveryRecipientPhone String?
+  registrationIdentityCheckAt DateTime?
+  registrationIdentityCheckStatus String?
   user User @relation(fields:[userId], references:[id], onDelete:Cascade)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -407,6 +434,9 @@ model ApplicantIdentityDocument {
   reviewNote String?
   extractedData String @default("{}")
   ocrStatus String @default("MANUAL_REQUIRED")
+  enhancedStoredName String?
+  ocrEngine String?
+  ocrProcessedAt DateTime?
   uploadedAt DateTime @default(now())
   reviewedAt DateTime?
   reviewedById String?
@@ -430,6 +460,9 @@ model FamilyIdentityDocument {
   reviewNote String?
   extractedData String @default("{}") // OCR result; only trusted after human review
   ocrStatus String @default("MANUAL_REQUIRED") // EXTRACTED | UNAVAILABLE | MANUAL_REQUIRED | ERROR
+  enhancedStoredName String?
+  ocrEngine String?
+  ocrProcessedAt DateTime?
   numberMatch Boolean?
   nameMatch Boolean?
   fatherNameMatch Boolean?

@@ -5,7 +5,7 @@
 #   hostname = your domain, service = http://app:3000
 services:
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2025.1.0
     container_name: acms-cloudflared
     restart: unless-stopped
     command: tunnel --no-autoupdate run

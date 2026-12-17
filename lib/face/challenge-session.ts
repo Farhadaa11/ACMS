@@ -22,6 +22,14 @@ export interface Store{
 export type Cipher={enc:(s:string)=>string;dec:(s:string)=>string};
 /** template = عکس ۳×۴ (الگوی اصلی)؛ gallery = الگوهای تطبیقی (اختیاری). تطبیق با نزدیک‌ترین الگو انجام می‌شود. */
 export type Ctx={now:number;cipher:Cipher;template:number[]|null;gallery?:number[][];rnd?:()=>number};
+/** نگاشت دلیل تطبیق به کد پاسخ: فقط NO_MATCH/PHASE_MISMATCH واقعی شکست سخت (هویت دیگر) است؛
+ *  خطای فنی/الگو و ناکافی‌بودن نمونه هرگز «عدم تطابق هویت» نیست و تلاش را نمی‌سوزاند. */
+const matchFail=(reason:string):{code:string;soft:boolean}=>{
+ if(reason==='NO_MATCH')return{code:'FACE_MISMATCH',soft:false};
+ if(reason==='PHASE_MISMATCH')return{code:'FACE_PHASE_MISMATCH',soft:false};
+ if(reason==='IDENTICAL_FRAMES')return{code:'FACE_IDENTICAL_FRAMES',soft:false};
+ if(reason==='BAD_TEMPLATE'||reason==='MISSING_PHASE')return{code:'PROCESSING_ERROR',soft:true};
+ return{code:'FACE_'+reason,soft:true}};
 const refs=(ctx:Ctx):number[][]|null=>ctx.template?[ctx.template,...(ctx.gallery??[])]:null;
 export type Fail={ok:false;code:string;soft:boolean;retry:boolean;remaining:number;locked?:boolean;session?:{steps:Step[];voiceCode:string;expiresAt:string}};
 export type StageOk={ok:true;next:number;done:boolean};
@@ -72,7 +80,7 @@ function evaluate(stage:Stage,row:Row,payload:unknown,ev:EV,pr:Progress,ctx:Ctx)
   if(sh<1.2)return bad('BLURRY',true);
   if(Math.abs(yaw-0.5)>0.12||roll>15)return bad('BAD_ANGLE',true);
   // ناحیهٔ خاکستری (ظاهر متفاوت) اینجا رد نمی‌شود؛ تصمیم نهایی آن را به REVIEW می‌برد. فقط «فرد دیگر» رد می‌شود.
-  if(refs(ctx)){const m=decideMatchBanded(refs(ctx),d,{minFrames:3,maxFrames:6});if(!m.ok)return bad(m.reason==='NO_MATCH'?'FACE_MISMATCH':'FACE_'+m.reason)}
+  if(refs(ctx)){const m=decideMatchBanded(refs(ctx),d,{minFrames:3,maxFrames:6});if(!m.ok){const mf=matchFail(m.reason);return bad(mf.code,mf.soft)}}
   else if(d.some((x,i)=>d.some((y,j)=>i<j&&x.every((v,k)=>v===y[k]))))return bad('FACE_IDENTICAL_FRAMES'); // بردار دقیقاً تکراری = بازپخش
   pr.consent.face=new Date(ctx.now).toISOString();
   return out({...ev,descriptors:{...ev.descriptors,FACE:d},frames:{...ev.frames,FACE:frames},camera:parseCamera(p.camera)},{...prog,consent:{...pr.consent}})}
@@ -84,7 +92,7 @@ function evaluate(stage:Stage,row:Row,payload:unknown,ev:EV,pr:Progress,ctx:Ctx)
   const d=descs(p.descriptors,1,3);if(!d)return bad('NO_FACE',true);
   const a=analyzeSteps(mine,frames,pm);
   if(!a.complete)return a.failed==='NO_NEUTRAL_START'||!a.failed?bad('HEAD_INCOMPLETE',true):bad('HEAD_'+a.failed);
-  if(refs(ctx)){const m=decideMatchBanded(refs(ctx),[...d,...(ev.descriptors.FACE??[]).slice(0,2)],{minFrames:3,maxFrames:8,accept:0.55,review:0.7,acceptWorst:0.65,reviewWorst:0.8});if(!m.ok)return bad(m.reason==='NO_MATCH'?'FACE_MISMATCH':'FACE_'+m.reason)}
+  if(refs(ctx)){const m=decideMatchBanded(refs(ctx),[...d,...(ev.descriptors.FACE??[]).slice(0,2)],{minFrames:3,maxFrames:8,accept:0.55,review:0.7,acceptWorst:0.65,reviewWorst:0.8});if(!m.ok){const mf=matchFail(m.reason);return bad(mf.code,mf.soft)}}
   return out({...ev,descriptors:{...ev.descriptors,[phase]:d},frames:{...ev.frames,[stage]:frames},prompts:{...ev.prompts,[stage]:pm}})}
 
  return bad('BAD_STAGE')}
@@ -119,7 +127,7 @@ export async function runStage(store:Store,id:string,stage:Stage,payload:unknown
   const next=STAGES.indexOf(stage)+1;
   await store.save(row.id,{stage:next,progress:JSON.stringify(r.progress),evidenceEnc:ctx.cipher.enc(JSON.stringify(r.ev)),busyUntil:null});
   return{ok:true,next,done:next===STAGES.length}
- }catch{await store.save(row.id,{busyUntil:null}).catch(()=>{});return{ok:false,code:'INTERNAL',soft:true,retry:true,remaining:FACE_MAX_ATTEMPTS-row.attempts}}}
+ }catch{await store.save(row.id,{busyUntil:null}).catch(()=>{});return{ok:false,code:'PROCESSING_ERROR',soft:true,retry:true,remaining:FACE_MAX_ATTEMPTS-row.attempts}}}
 
 export type FinalReport={version:3;purpose:string;outcome:Outcome;risk:number;steps:Step[];
  match:{median:number;worst:number;perPhase:Record<string,number>;band?:string}|null;
@@ -140,7 +148,7 @@ export async function runFinal(store:Store,id:string,ctx:Ctx):Promise<Final>{
   if(!ctx.template)return failure(store,row,'NO_TEMPLATE',false,ctx);
   const checks:Check[]=[];const lim=['face_descriptors_client_computed','heuristic_antispoofing_not_certified'];
   const m=decideSessionMatchBanded(refs(ctx),ev.descriptors);
-  if(!m.ok)return failure(store,row,'FACE_'+m.reason,false,ctx);
+  if(!m.ok){const mf=matchFail(m.reason);return failure(store,row,mf.code,mf.soft,ctx)}
   if(!ev.camera)return failure(store,row,'MISSING_EVIDENCE',false,ctx);
   checks.push(...analyzeFrames(ev.frames as Record<string,Frame[]>),...analyzeCamera(ev.camera));
   // ناحیهٔ خاکستری: چهره شبیه است ولی به‌اندازهٔ کافی نزدیک نیست ← هرگز ورود خودکار؛ بررسی انسانی (نه رد و نه قفل).
@@ -161,4 +169,4 @@ export async function runFinal(store:Store,id:string,ctx:Ctx):Promise<Final>{
   await store.save(row.id,{evidenceEnc:null,busyUntil:null}); // کمینه‌سازی: فریم‌ها/بردارها پس از تصمیم پاک می‌شوند؛ فقط گزارش خلاصه می‌ماند
   const adapt=fz.outcome==='ACCEPT'&&m.band==='ACCEPT'&&fz.risk<=0.2&&ctx.template?(ev.descriptors.FACE??[]).reduce<number[]|null>((best,x)=>!best||euclid(ctx.template!,x)<euclid(ctx.template!,best)?x:best,null):null;
   return{ok:true,outcome:fz.outcome,report,risk:fz.risk,row,adapt}
- }catch{await store.save(row.id,{busyUntil:null}).catch(()=>{});return{ok:false,code:'INTERNAL',soft:true,retry:true,remaining:FACE_MAX_ATTEMPTS-row.attempts}}}
+ }catch{await store.save(row.id,{busyUntil:null}).catch(()=>{});return{ok:false,code:'PROCESSING_ERROR',soft:true,retry:true,remaining:FACE_MAX_ATTEMPTS-row.attempts}}}

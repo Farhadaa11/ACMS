@@ -1,4 +1,4 @@
-import pdfplumber,glob,json,sys,collections
+import pdfplumber,glob,json,sys,os,collections
 sys.path.insert(0,'.')
 from gen import *
 from gen2 import rows_of,TBL_KEYS,COLK,colname,ts_field,header
@@ -34,7 +34,7 @@ def images(P,rtl,out):
             for nm,(x,y,w,h) in (('signature',wide),('fingerprint',nar)):out.append(dict(kind='image',key=nm,x=round(x+4.3,1),y=round(y+15,1),w=round(w-8.5,1),h=round(h-12,1)))
         elif rest:out.append(dict(kind='note',msg=f'unclassified boxes {rest}'))
 def build(n):
-    d,code=FORMS[n];f=glob.glob('/mnt/user-data/uploads/%s_*.pdf'%n)[0];pdf=pdfplumber.open(f);notes=[]
+    d,code=FORMS[n];f=find_pdf(n);pdf=pdfplumber.open(f);notes=[]
     SE=stream(pdf,[4,5]);pages={i:[] for i in range(6)}
     keep=[]
     for pg,row in SE['runs']:
@@ -104,16 +104,18 @@ def emit():
     out=["// تولیدشده از هندسهٔ واقعی PDFهای رسمی (خطوط نقطه‌چین، تیک‌خانه‌ها، شبکهٔ جدول‌ها، کادرهای عکس/امضا/اثر انگشت) با pdfplumber؛ هیچ مختصاتی حدسی نیست.",
          "// دری = صفحه‌های ۱–۲، پشتو = ۳–۴، انگلیسی = ۵–۶. کلیدها بین سه زبان مشترک‌اند. صفحهٔ «برای استفادهٔ رسمی» عمداً خالی می‌ماند.",
          "import type { FormSpec, Field } from './overlay-core';","const bg = (dir: string, n: number) => `/official-forms/${dir}/p-${n}.png`;"]
-    reg=[]
+    reg=[];allnotes=[]
     for n,(d,code) in FORMS.items():
-        _,_,pages,notes=build(n)
+        _,_,pages,notes=build(n);allnotes+=notes
         const=code
         out.append(f"\nconst {code.lower()}_pages: Field[][] = [")
         for i in range(6):out.append("  ["+",\n   ".join(ts_field(f) for f in pages[i])+"],")
         out.append("];")
         out.append(f"export const {code}_FORM: FormSpec = {{ code: '{d}', title: '{d}', pages: {code.lower()}_pages.map((fields, i) => ({{ bg: bg('{d}', i + 1), fields, dir: i < 4 ? 'rtl' as const : 'ltr' as const }})) }};")
         reg.append(code)
-    open('official-forms-generated.ts','w',encoding='utf-8').write('\n'.join(out)+'\n')
+    out_path=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','lib','official-forms','forms-generated.ts') if len(sys.argv)<2 else sys.argv[1]
+    open(out_path,'w',encoding='utf-8').write('\n'.join(out)+'\n')
+    print('\n'.join(allnotes));print('written:',os.path.normpath(out_path))
     return reg
 
 if __name__=='__main__':

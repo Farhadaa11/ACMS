@@ -107,6 +107,10 @@ test('API بررسی مدارک: فقط بازبین مجاز، بدون نشت 
  const src=fs.readFileSync(path.join(__dirname,'..','app/api/admin/identity-docs/route.ts'),'utf8');
  assert.equal((src.match(/canReviewBiometricEvidence\(a\)\)return forbidden\(\)/g)||[]).length,2);
  const sel=src.slice(src.indexOf('identityDocuments:{select'),src.indexOf('orderBy:{uploadedAt'));
- for(const k of ['storedName','sha256','extractedData'])assert.ok(!sel.includes(k),k);
+ for(const k of ['storedName','sha256'])assert.ok(!sel.includes(k),k);
+ // extractedData is selected server-side only to build the staff OCR summary;
+ // it must be destructured out of the response (never returned raw to the client).
+ assert.ok(sel.includes('extractedData'));
+ assert.match(src,/const\(\{extractedData,enhancedStoredName,\.\.\.d\}|\{extractedData,enhancedStoredName,\.\.\.d\}/);
  assert.match(src,/writeAuditTx\(tx,a\.id,'OWN_ID_DOCUMENT_REVIEWED'/);assert.match(src,/lockApplicantReview\(tx,doc\.userId\)/);assert.match(src,/canApproveScannedFile\(doc\.scan,process\.env\.NODE_ENV,process\.env\.REQUIRE_AV\)/);
  assert.match(fs.readFileSync(path.join(__dirname,'..','components/AdminModules.tsx'),'utf8'),/<IdentityDocsPanel\/>/)});

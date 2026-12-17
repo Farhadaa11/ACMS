@@ -1,0 +1,471 @@
+openapi: 3.1.0
+info:
+  title: ACMS Mobile API
+  version: 2.0.0
+  description: |
+    Android mobile API contract mapping Expo React Native client endpoints
+    to Next.js App Router route handlers. All routes are under /api/mobile/.
+    Authentication uses opaque bearer tokens stored in expo-secure-store.
+    Email OTP login is intentionally excluded (EMAIL_OTP_ENABLED=false).
+servers:
+  - url: /api
+tags:
+  - name: auth
+    description: Mobile authentication and session management
+  - name: devices
+    description: Mobile device management
+  - name: messages
+    description: Citizen message feed
+  - name: health
+    description: Service health checks
+components:
+  securitySchemes:
+    mobileBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Opaque access token from expo-secure-store, sent as Authorization: Bearer <token>
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              enum: [INVALID_CREDENTIALS, ACCOUNT_LOCKED, RATE_LIMITED, ROLE_NOT_ALLOWED, MFA_SETUP_REQUIRED, MFA_DELIVERY_FAILED, MFA_INVALID, MFA_CHALLENGE_EXPIRED, MFA_CODE_FORMAT, INVALID_RESPONSE, BAD_REQUEST, UNAUTHORIZED, NOT_FOUND, CONFLICT]
+            message:
+              type: string
+            requestId:
+              type: string
+            retryAfter:
+              type: integer
+              minimum: 0
+    LoginRequest:
+      type: object
+      required: [username, password, deviceId, platform]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+        deviceId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22,64}$'
+        platform:
+          type: string
+          enum: [android, ios]
+        deviceLabel:
+          type: string
+        appVersion:
+          type: string
+    LoginResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+        mfaRequired:
+          type: boolean
+        challengeId:
+          type: string
+    MfaVerifyRequest:
+      type: object
+      required: [challengeId, code]
+      properties:
+        challengeId:
+          type: string
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    LogoutRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    LogoutAllResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+    MeResponse:
+      type: object
+      required: [id, username, role, permissions]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        role:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    Device:
+      type: object
+      required: [id, label, platform, appVersion, firstSeenAt, lastSeenAt, revokedAt]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        platform:
+          type: string
+        appVersion:
+          type: string
+        firstSeenAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+    DeviceListResponse:
+      type: object
+      required: [devices]
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+    DeviceRevokeResponse:
+      type: object
+      required: [ok, revoked]
+      properties:
+        ok:
+          type: boolean
+        revoked:
+          type: boolean
+    Message:
+      type: object
+      required: [id, body, createdAt]
+      properties:
+        id:
+          type: string
+        requestId:
+          type: string
+          nullable: true
+        trackingCode:
+          type: string
+          nullable: true
+        body:
+          type: string
+          maxLength: 1000
+        createdAt:
+          type: string
+          format: date-time
+    MessageListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+    HealthResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+paths:
+  /mobile/auth/login:
+    post:
+      tags: [auth]
+      summary: Mobile login
+      description: |
+        Authenticates a citizen user. Returns tokens only when no OTP step is required.
+        When OTP is required, returns 200 with mfaRequired=true and no tokens.
+        Uses Rubika OTP path; email OTP is not available for mobile.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Tokens issued or MFA challenge required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '423':
+          description: Account locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Role not allowed (citizens only)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/auth/mfa/verify:
+    post:
+      tags: [auth]
+      summary: Verify MFA challenge
+      description: |
+        Validates a mobile MFA challenge code and issues tokens on success.
+        Consumes the challenge and OTP verification record once.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaVerifyRequest'
+      responses:
+        '200':
+          description: Tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Invalid or expired challenge
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: MFA setup required or delivery failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate refresh token
+      description: |
+        Rotates the refresh token and returns a new token pair.
+        Old refresh token is atomically invalidated. Reuse detection revokes the token family.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Rotated tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Refresh token rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke refresh token
+      description: |
+        Revokes the presented refresh token/device session server-side.
+        Idempotent. Local token cleanup is always attempted.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutAllResponse'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/auth/logout-all:
+    post:
+      tags: [auth]
+      summary: Revoke all sessions
+      description: Revokes every mobile session belonging to the authenticated citizen.
+      security:
+        - mobileBearerAuth: []
+      responses:
+        '200':
+          description: All sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutAllResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/auth/me:
+    get:
+      tags: [auth]
+      summary: Get authenticated user profile
+      description: Returns the authenticated user's minimum profile and permissions. Never returns credentials or biometric templates.
+      security:
+        - mobileBearerAuth: []
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/devices:
+    get:
+      tags: [devices]
+      summary: List user devices
+      description: Returns the authenticated citizen's device list. No tokens or user secrets included.
+      security:
+        - mobileBearerAuth: []
+      responses:
+        '200':
+          description: Device list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceListResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags: [devices]
+      summary: Revoke a device
+      description: |
+        Revokes only the authenticated citizen's owned device and revokes sessions
+        bound to that device. Unknown/unowned device IDs do not disclose ownership.
+      security:
+        - mobileBearerAuth: []
+      parameters:
+        - name: deviceId
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{22,64}$'
+      responses:
+        '200':
+          description: Device revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRevokeResponse'
+        '400':
+          description: Invalid deviceId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/messages:
+    get:
+      tags: [messages]
+      summary: Get citizen message feed
+      description: Returns messages scoped to the authenticated citizen. Supports trackingCode-based request ownership verification.
+      security:
+        - mobileBearerAuth: []
+      responses:
+        '200':
+          description: Message list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageListResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /mobile/health:
+    get:
+      tags: [health]
+      summary: Service health check
+      description: |
+        Public lightweight health check for load balancers. Verifies real database
+        connectivity with SELECT 1. Returns only {ok: true/false}; no internal
+        version, configuration, or secret information is exposed.
+      security: []
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service unhealthy (database unreachable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'

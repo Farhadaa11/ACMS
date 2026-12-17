@@ -8,6 +8,11 @@ const base={
   DIRECT_URL:'postgresql://acms:strong-secret@localhost:5432/acms?schema=public&sslmode=require',
   AUTH_SECRET:'a'.repeat(48), SESSION_SECRET:'b'.repeat(48), BACKUP_ENC_KEY:'c'.repeat(48),
   DOC_ENC_KEY:'d'.repeat(48), ID_ENC_KEY:'e'.repeat(48), ID_HASH_KEY:'f'.repeat(48), REQUIRE_AV:'1', CLAMD_HOST:'127.0.0.1', CLAMD_PORT:'3310', APP_URL:'https://acms.gov.af',
+  CRON_SECRET:'h'.repeat(48), MOBILE_TOKEN_PEPPER:'i'.repeat(48), PAYMENT_MODE:'MANUAL',
+  ACMS_REQUIRE_VERIFICATION_VIDEO:'1',
+  NEXT_PUBLIC_DEMO_MODE:'false', ACMS_ALLOW_LEGACY_ANON_PAYMENT:'false',
+  WEBAUTHN_ORIGIN:'https://acms.gov.af', WEBAUTHN_RP_ID:'acms.gov.af',
+  EMAIL_OTP_ENABLED:'false', OTP_LOGIN_MODE:'off',
 };
 function validate(extra={}){
   return spawnSync(process.execPath,['scripts/validate-production-env.mjs'],{
@@ -77,4 +82,29 @@ test('production environment requires a reachable ClamAV configuration and canno
 test('production environment requires a real public HTTPS APP_URL',()=>{
  const missing=validate({APP_URL:''});assert.notEqual(missing.status,0);assert.match(missing.stderr,/APP_URL/);
  const placeholder=validate({APP_URL:'https://your-domain.example'});assert.notEqual(placeholder.status,0);assert.match(placeholder.stderr,/APP_URL/);
+});
+
+test('production environment requires CRON_SECRET and MOBILE_TOKEN_PEPPER',()=>{
+ const noCron=validate({CRON_SECRET:''});assert.notEqual(noCron.status,0);assert.match(noCron.stderr,/CRON_SECRET/);
+ const noPepper=validate({MOBILE_TOKEN_PEPPER:''});assert.notEqual(noPepper.status,0);assert.match(noPepper.stderr,/MOBILE_TOKEN_PEPPER/);
+ const shortPepper=validate({MOBILE_TOKEN_PEPPER:'short'});assert.notEqual(shortPepper.status,0);assert.match(shortPepper.stderr,/MOBILE_TOKEN_PEPPER/);
+});
+
+test('production environment rejects demo flags, DEMO payment mode, and legacy anonymous payments',()=>{
+ const demoPub=validate({NEXT_PUBLIC_DEMO_MODE:'true'});assert.notEqual(demoPub.status,0);assert.match(demoPub.stderr,/NEXT_PUBLIC_DEMO_MODE/);
+ const demoPay=validate({PAYMENT_MODE:'DEMO'});assert.notEqual(demoPay.status,0);assert.match(demoPay.stderr,/PAYMENT_MODE/);
+ const badPay=validate({PAYMENT_MODE:'CRYPTO'});assert.notEqual(badPay.status,0);assert.match(badPay.stderr,/PAYMENT_MODE/);
+ const legacy=validate({ACMS_ALLOW_LEGACY_ANON_PAYMENT:'true'});assert.notEqual(legacy.status,0);assert.match(legacy.stderr,/ACMS_ALLOW_LEGACY_ANON_PAYMENT/);
+});
+
+test('production environment requires the mandatory verification-video gate to be explicitly enabled',()=>{
+ const missing=validate({ACMS_REQUIRE_VERIFICATION_VIDEO:''});assert.notEqual(missing.status,0);assert.match(missing.stderr,/ACMS_REQUIRE_VERIFICATION_VIDEO/);
+ const disabled=validate({ACMS_REQUIRE_VERIFICATION_VIDEO:'0'});assert.notEqual(disabled.status,0);assert.match(disabled.stderr,/ACMS_REQUIRE_VERIFICATION_VIDEO/);
+ const enabled=validate({ACMS_REQUIRE_VERIFICATION_VIDEO:'1'});assert.equal(enabled.status,0,enabled.stderr||enabled.stdout);
+});
+
+test('production environment enforces WebAuthn origin/RP consistency with APP_URL when configured',()=>{
+ const badOrigin=validate({WEBAUTHN_ORIGIN:'https://other.example.org'});assert.notEqual(badOrigin.status,0);assert.match(badOrigin.stderr,/WEBAUTHN_ORIGIN/);
+ const badRp=validate({WEBAUTHN_RP_ID:'other.example.org'});assert.notEqual(badRp.status,0);assert.match(badRp.stderr,/WEBAUTHN_RP_ID/);
+ const good=validate({WEBAUTHN_ORIGIN:'https://acms.gov.af',WEBAUTHN_RP_ID:'acms.gov.af'});assert.equal(good.status,0,good.stderr||good.stdout);
 });

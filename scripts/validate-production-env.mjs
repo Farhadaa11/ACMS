@@ -40,6 +40,9 @@ if (!process.env.BACKUP_ENC_KEY || Buffer.byteLength(process.env.BACKUP_ENC_KEY,
 if (process.env.REQUIRE_AV !== '1') {
   throw new Error('REQUIRE_AV=1 is mandatory in production; antivirus scanning cannot be disabled.');
 }
+if (process.env.ACMS_REQUIRE_VERIFICATION_VIDEO !== '1') {
+  throw new Error('ACMS_REQUIRE_VERIFICATION_VIDEO=1 is mandatory in production; citizen submissions require a server-probed verification video (actual duration 20–25 seconds).');
+}
 if (!process.env.CLAMD_HOST || isPlaceholder(process.env.CLAMD_HOST)) {
   throw new Error('CLAMD_HOST must identify the reachable ClamAV daemon in production.');
 }
@@ -72,8 +75,28 @@ if (parsedAppUrl.protocol !== 'https:' || !parsedAppUrl.hostname || parsedAppUrl
   throw new Error('APP_URL must be an absolute HTTPS URL without credentials, query, or fragment in production.');
 }
 const cronSecret = process.env.CRON_SECRET || '';
-if (cronSecret && (Buffer.byteLength(cronSecret, 'utf8') < 24 || isPlaceholder(cronSecret))) {
-  throw new Error('CRON_SECRET must be at least 24 bytes when configured.');
+if (!cronSecret || Buffer.byteLength(cronSecret, 'utf8') < 24 || isPlaceholder(cronSecret)) {
+  throw new Error('CRON_SECRET must be set (at least 24 bytes) in production; cron routes and detailed health checks fail closed without it.');
+}
+const mobilePepper = process.env.MOBILE_TOKEN_PEPPER || '';
+if (!mobilePepper || Buffer.byteLength(mobilePepper, 'utf8') < 32 || isPlaceholder(mobilePepper)) {
+  throw new Error('MOBILE_TOKEN_PEPPER must be set (at least 32 bytes) in production; mobile token hashing fails closed without it.');
+}
+if (String(process.env.NEXT_PUBLIC_DEMO_MODE || '').toLowerCase() === 'true') {
+  throw new Error('NEXT_PUBLIC_DEMO_MODE must be disabled in production.');
+}
+const paymentMode = String(process.env.PAYMENT_MODE || '').trim().toUpperCase();
+if (paymentMode && !['OFF', 'MANUAL', 'GATEWAY', 'BOTH'].includes(paymentMode)) {
+  throw new Error('PAYMENT_MODE must be OFF, MANUAL, GATEWAY, or BOTH in production (DEMO is never allowed).');
+}
+if (String(process.env.ACMS_ALLOW_LEGACY_ANON_PAYMENT || '').toLowerCase() === 'true') {
+  throw new Error('ACMS_ALLOW_LEGACY_ANON_PAYMENT must be disabled in production; it only exists for pre-production legacy migration windows.');
+}
+if (process.env.WEBAUTHN_ORIGIN && process.env.WEBAUTHN_ORIGIN !== parsedAppUrl.origin) {
+  throw new Error('WEBAUTHN_ORIGIN must match the APP_URL origin in production.');
+}
+if (process.env.WEBAUTHN_RP_ID && process.env.WEBAUTHN_RP_ID !== parsedAppUrl.hostname) {
+  throw new Error('WEBAUTHN_RP_ID must match the APP_URL hostname in production.');
 }
 const otpMode = String(process.env.OTP_LOGIN_MODE || 'off').toLowerCase();
 if (!['off', 'optional', 'required'].includes(otpMode)) {
@@ -107,4 +130,28 @@ if (sslModes.some((mode) => !mode || mode === 'disable')) {
 if (sslModes.some((mode) => !['require', 'verify-ca', 'verify-full'].includes(mode))) {
   throw new Error('Unsupported production PostgreSQL sslmode. Use require, verify-ca, or verify-full.');
 }
+// Optional private OCR service: if configured it must be authenticated, timeout-bounded,
+// and HTTP only via the explicit private-network opt-in (compose network, never public).
+const ocrUrl = String(process.env.ACMS_OCR_URL || '').trim();
+if (ocrUrl) {
+  let parsed;
+  try { parsed = new URL(ocrUrl); } catch { throw new Error('ACMS_OCR_URL must be an absolute URL when set.'); }
+  if (parsed.username || parsed.password) throw new Error('ACMS_OCR_URL must not contain credentials.');
+  if (parsed.protocol === 'http:' && process.env.ACMS_OCR_ALLOW_HTTP !== '1') {
+    throw new Error('ACMS_OCR_URL over HTTP requires ACMS_OCR_ALLOW_HTTP=1 (private compose network only) in production.');
+  }
+  if (!['https:', 'http:'].includes(parsed.protocol)) throw new Error('ACMS_OCR_URL must use https (or http with ACMS_OCR_ALLOW_HTTP=1).');
+  const ocrToken = String(process.env.ACMS_OCR_TOKEN || '');
+  if (!ocrToken || Buffer.byteLength(ocrToken, 'utf8') < 16 || isPlaceholder(ocrToken)) {
+    throw new Error('ACMS_OCR_TOKEN must be set (at least 16 bytes) when ACMS_OCR_URL is configured.');
+  }
+}
+if (process.env.ACMS_OCR_TIMEOUT_MS) {
+  const t = Number(process.env.ACMS_OCR_TIMEOUT_MS);
+  if (!Number.isInteger(t) || t < 5000 || t > 150000) throw new Error('ACMS_OCR_TIMEOUT_MS must be an integer between 5000 and 150000.');
+}
+const ocrMin = process.env.ACMS_OCR_MIN_CONFIDENCE ? Number(process.env.ACMS_OCR_MIN_CONFIDENCE) : 0.55;
+const ocrCritical = process.env.ACMS_OCR_CRITICAL_CONFIDENCE ? Number(process.env.ACMS_OCR_CRITICAL_CONFIDENCE) : 0.75;
+if (!(ocrMin >= 0 && ocrMin <= 1)) throw new Error('ACMS_OCR_MIN_CONFIDENCE must be between 0 and 1.');
+if (!(ocrCritical >= ocrMin && ocrCritical <= 1)) throw new Error('ACMS_OCR_CRITICAL_CONFIDENCE must be between ACMS_OCR_MIN_CONFIDENCE and 1.');
 console.log('Production environment validation passed.');

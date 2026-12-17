@@ -79,3 +79,40 @@ test('همهٔ طرح‌های SERVICE_SCHEMAS معتبر، کلیدها یکت�
       if(f.requiredWhen)assert.ok(fs.some(g=>g.key===f.requiredWhen!.key),c+'.'+f.key+': requiredWhen به فیلد ناموجود اشاره دارد')}
   }
 });
+
+test('فرم‌های CELIBACY، CONFESSION، CHARACTER_CERT، NO_PASSPORT، TAZKIRA_TRANSLATION و ENTRY_PERMIT: دادهٔ معتبر پاس و نامعتبر رد می‌شود',()=>{
+  const person={surname:'احمدی',firstName:'علی',fatherName:'رضا',dob:'۲۰۱۵-۰۱-۱۵',tazkiraNo:'1234-5678-9012',passportNo:'P01234567',nationality:'افغان',birthPlace:'کابل',occupation:'معلم',address:'تهران',phone:'+۹۸ ۹۱۲-۱۲۳-۴۵۶۷',residenceCountry:'ایران',residencePermit:'کارت آمایش',purpose:'تأیید',requestingAuthority:'سفارت'};
+  const cases:Record<string,{ok:Record<string,string>;bad:Record<string,string>}> = {
+    CELIBACY: {
+      ok: {...person},
+      bad: {...person,surname:'علی123',phone:'12345',dob:'2999-01-15'},
+    },
+    CONFESSION: {
+      ok: {confessorName:'علی احمدی',confessorFather:'رضا',confessorDob:'۲۰۰۵-۰۵-۲۰',confessorId:'123456',confessorAddress:'تهران',confessorPhone:'+۹۸ ۹۱۲-۱۲۳-۴۵۶۷',volumePage:'جلد ۱ صفحه ۲',beneficiaryName:'رضا احمدی',beneficiaryFather:'علی',beneficiaryDob:'۱۹۸۰-۰۱-۰۱',beneficiaryId:'654321',beneficiaryAddress:'مشهد',beneficiaryPhone:'09121234567',beneficiaryRelation:'خواهر',confessionText:'اقرار می‌کنم که مطالب فوق صحیح است.'},
+      bad: {confessorName:'علی123',confessorFather:'رضا',confessorDob:'1385-05-20',confessorId:'123456',confessorAddress:'تهران',confessorPhone:'12345',beneficiaryName:'رضا',beneficiaryFather:'علی',beneficiaryRelation:'نسبت نامعتبر',confessionText:'اقرار می‌کنم'},
+    },
+    CHARACTER_CERT: {
+      ok: {...person,residencePeriod:'۵ سال'},
+      bad: {...person,surname:'ali123',phone:'12345',residencePeriod:''},
+    },
+    NO_PASSPORT: {
+      ok: {...person,bankDate:'۲۰۲۴-۰۱-۰۱',bankRef:'123456'},
+      bad: {...person,surname:'ali123',phone:'12345',bankDate:'2999-01-01'},
+    },
+    TAZKIRA_TRANSLATION: {
+      ok: {fullName:'علی احمدی',fatherName:'رضا',dob:'۲۰۱۵-۰۱-۱۵',idNo:'123456',address:'تهران',phone:'+۹۸ ۹۱۲-۱۲۳-۴۵۶۷',residenceCountry:'ایران',docTazkira:'1234-5678-9012',docVolume:'جلد ۱',docIssue:'۲۰۱۵-۰۱-۰۱',docName:'علی',docFather:'رضا',docDob:'۱۹۸۰-۰۱-۰۱',targetLang:'انگلیسی',copies:'۲',purpose:'برای مهاجرت'},
+      bad: {fullName:'ali123',fatherName:'رضا',dob:'1390-01-15',idNo:'123456',address:'تهران',phone:'12345',residenceCountry:'ایران',docTazkira:'1234-5678-9012',docVolume:'جلد ۱',docIssue:'1390-01-01',docName:'علی',docFather:'رضا',docDob:'1360-01-01',targetLang:'زبان نامعتبر',copies:'۰',purpose:'هجرت'},
+    },
+    ENTRY_PERMIT: {
+      ok: {...person,issueDate:'۲۰۱۶-۰۱-۰۱',expiryDate:day(365),arrivalDate:day(365),departureDate:day(400),afgAddress:'کابل، خیابان اول'},
+      bad: {...person,surname:'ali123',passportNo:'123',phone:'12345',issueDate:'1395-01-01',expiryDate:day(-5),arrivalDate:day(-5),departureDate:day(-3)},
+    },
+  };
+  for(const [code,{ok:good,bad:invalid}] of Object.entries(cases)){
+    const fs=SERVICE_SCHEMAS[code as keyof typeof SERVICE_SCHEMAS];
+    assert.ok(fs, code+' در SERVICE_SCHEMAS نیست');
+    const rOk=cleanData(fs,good);
+    assert.equal(rOk.ok,true,code+': دادهٔ معتبر رد شد: '+JSON.stringify(rOk));
+    assert.equal(cleanData(fs,invalid).ok,false,code+': دادهٔ نامعتبر پذیرفته شد');
+  }
+});

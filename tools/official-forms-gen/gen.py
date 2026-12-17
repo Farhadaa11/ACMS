@@ -1,8 +1,19 @@
-import pdfplumber,glob,collections,json,re,sys
+import pdfplumber,glob,collections,json,re,sys,os
 from ex import runs as _runs
 FORMS={ '02':('tazkira','TAZKIRA'),'03':('power_of_attorney','POWER_OF_ATTORNEY'),'04':('document_attestation','ATTESTATION'),'05':('marriage_confirmation','MARRIAGE'),
  '06':('celibacy_confirmation','CELIBACY'),'07':('birth_certificate','BIRTH'),'09':('confession_letter','CONFESSION'),'10':('identity_confirmation','IDENTITY_VERIFY'),
  '11':('character_certificate','CHARACTER_CERT'),'12':('no_passport_issuance','NO_PASSPORT'),'13':('tazkira_translation','TAZKIRA_TRANSLATION'),'14':('transfer_of_deceased','DECEASED_TRANSFER'),'15':('entry_permit','ENTRY_PERMIT')}
+def find_pdf(n):
+    d=FORMS[n][0];here=os.path.dirname(os.path.abspath(__file__))
+    roots=[os.environ.get('OFFICIAL_FORMS_DIR'),'/mnt/user-data/uploads',os.path.expanduser('~/Downloads'),os.path.join(here,'pdfs'),os.path.join(here,'..','..','assets','official-forms')]
+    for r in roots:
+        if not r:continue
+        e=os.path.join(r,'%s_%s.pdf'%(n,d))
+        if os.path.isfile(e):return e
+        hits=sorted(glob.glob(os.path.join(r,'%s_*.pdf'%n)))
+        hits=[h for h in hits if d in os.path.basename(h).lower()] or hits
+        if hits:return hits[0]
+    raise FileNotFoundError('PDF فرم %s پیدا نشد؛ در OFFICIAL_FORMS_DIR یا ~/Downloads بگذارید'%n)
 def runs(p,lo):
     dots=[r for r in p.rects if r['height']<=1.2 and r['width']<=2.5 and r['top']>lo]
     byy=collections.defaultdict(list)
@@ -82,7 +93,7 @@ def boxes(p):
     return sorted(set(out),key=lambda t:str(t))
 if __name__=='__main__':
     for n,(d,code) in FORMS.items():
-        f=glob.glob('/mnt/user-data/uploads/%s_*.pdf'%n)[0];pdf=pdfplumber.open(f)
+        f=find_pdf(n);pdf=pdfplumber.open(f)
         for pi in (4,):
             p=pdf.pages[pi];ws=p.extract_words()
             print('==',n,d,'cbs',len(cbs(p,ws)),'tables',[(t['top'],t['rows'],len(t['xs'])-1) for t in tables(p)],'boxes',boxes(p))

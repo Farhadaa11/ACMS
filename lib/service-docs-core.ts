@@ -46,6 +46,12 @@ export const SERVICE_DOC_SLOTS: Record<string, Slot[]> = {
   MONEY_TRANSFER: [S('SIGNED_FORM'), ID_ONE, S('RESIDENCE_DOC'), S('DOCUMENT', false), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
   INHERITANCE: [S('SIGNED_FORM'), ID_ONE, S('DOCUMENT', true, { hint: 'اسناد فوت، قرابت و اسناد وراث؛ فهرست دقیق باید از مرجع تایید شود' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
   DECEASED_TRANSFER: [S('SIGNED_FORM'), ID_ONE, S('DOCUMENT', true, { hint: 'گواهی فوت و اسناد مربوط به انتقال؛ الزامات نهایی نیازمند تایید' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
+  CELIBACY: [S('SIGNED_FORM'), ID_ONE, S('PHOTO'), S('RESIDENCE_DOC', false), S('DOCUMENT', false, { hint: 'مدارک تایید keadaan شخصی، در صورت وجود' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
+  CONFESSION: [S('SIGNED_FORM'), ID_ONE, WITNESS, S('DOCUMENT', true, { hint: 'مدارک مربوط به موضوع اقرار' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
+  CHARACTER_CERT: [S('SIGNED_FORM'), ID_ONE, S('PHOTO'), S('RESIDENCE_DOC', false), S('DOCUMENT', false, { hint: 'مرجع صدور مدارک قبلی' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
+  NO_PASSPORT: [S('SIGNED_FORM'), ID_ONE, S('DOCUMENT', false, { hint: 'رسید بانکی/مرجع بانکی درخواست' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
+  TAZKIRA_TRANSLATION: [S('SIGNED_FORM'), ID_ONE, S('DOCUMENT', true, { hint: 'نسخه اصلی تذکره یا مدرک مبدا برای ترجمه' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
+  ENTRY_PERMIT: [S('SIGNED_FORM'), S('PHOTO'), S('PASSPORT'), S('RESIDENCE_DOC'), S('DOCUMENT', false, { hint: 'تأشیره/اقامه مقصد و اسناد مربوط به ورود' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
   OTHER: [S('SIGNED_FORM'), S('DOCUMENT', false, { hint: 'مدارک اختصاصی را کارمند خدمت تعریف/تکمیل کند' }), S('PAYMENT_RECEIPT', true, { reviewer: 'FINANCE' })],
 };
 /** خدمت ناشناخته ← fail-closed: حداقل فرم امضاشده و رسید پرداخت. */
@@ -85,7 +91,7 @@ export function readyToSubmit(items: ChecklistItem[], opts: { invoiceIssued: boo
 /** امور مالی فقط فرم درخواست، عکس و رسید پرداخت را می‌بیند؛ مدارک هویتی/خانوادگی برای مالی دیده نمی‌شود (حداقل دسترسی لازم). */
 /** دسته‌هایی که فقط سامانه می‌سازد (کاربر نمی‌تواند بارگذاری کند): عکس زندهٔ تأیید هویت. */
 export const SYSTEM_DOC_CATEGORIES = ['FACE_CAPTURE'] as const;
-export const FINANCE_VISIBLE_CATEGORIES: readonly string[] = [...DOC_CATEGORIES, ...SYSTEM_DOC_CATEGORIES]; // مالی فرم درخواست و همهٔ مدارک را برای تطبیق با فاکتور می‌بیند (تصمیم مالک سامانه)
+export const FINANCE_VISIBLE_CATEGORIES: readonly string[] = ['PAYMENT_RECEIPT']; // D-02 (owner-approved): FINANCE sees only payment receipts (plus invoice/payment data via finance APIs); no identity documents, photos, signed forms, or biometric evidence.
 export const categoryVisibleTo = (role: string, category: string) => role !== 'FINANCE' || FINANCE_VISIBLE_CATEGORIES.includes(category);
 
 /** مدارک الزامیِ غیررسیدی که شهروند هنوز باید بارگذاری/اصلاح کند. قفل پرداخت و ارسال به بخش از همین استفاده می‌کند. */

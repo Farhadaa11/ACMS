@@ -32,9 +32,14 @@ const PUBLIC: Record<string, string> = {
   'app/api/auth/password-recovery/start/route.ts': 'pre-auth, rate-limited recovery challenge',
   'app/api/auth/password-recovery/verify/route.ts': 'pre-auth, rate-limited recovery verification',
   'app/api/auth/password-recovery/reset/route.ts': 'pre-auth, single-use recovery proof',
+  'app/api/auth/email/verify/route.ts': 'pre-auth, rate-limited email code challenge',
+  'app/api/auth/email/resend/route.ts': 'pre-auth, rate-limited email resend challenge',
+  'app/api/auth/webauthn/authenticate/start/route.ts': 'pre-auth, WebAuthn challenge',
+  'app/api/auth/webauthn/authenticate/finish/route.ts': 'pre-auth, WebAuthn assertion finish',
   'app/api/mobile/health/route.ts': 'public health probe; returns no internal details',
+  'app/api/consulates/route.ts': 'public GET of active consular offices (name/city/address/services) for the citizen office picker; submission re-validates eligibility server-side',
 };
-const PUBLIC_MUTATING_NEEDS_RATELIMIT = Object.keys(PUBLIC).filter(f => !/\/(announcements|rate|theme|tariffs|seo\/redirect|media\/\[id\]|mobile\/health)\//.test(f.replace('route.ts', '/')) );
+const PUBLIC_MUTATING_NEEDS_RATELIMIT = Object.keys(PUBLIC).filter(f => !/\/(announcements|rate|theme|tariffs|seo\/redirect|media\/\[id\]|mobile\/health|consulates)\//.test(f.replace('route.ts', '/')) );
 
 function routes(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

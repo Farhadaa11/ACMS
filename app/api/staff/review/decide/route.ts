@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {db} from '@/lib/db';
 import {writeAuditTx} from '@/lib/auth';
 import {actor,forbidden,badInput} from '@/lib/guard';
-import {canReviewBiometricEvidence} from '@/lib/biometric-access-core';
+import {canReviewBiometricEvidence,reviewScopeAllows,activationOnApprove} from '@/lib/biometric-access-core';
 import {enqueueEvent} from '@/lib/notifications/service';
 import {newChallenge} from '@/lib/login-flow';
 import {audit as auditLog} from '@/lib/auth';
@@ -28,10 +28,10 @@ export async function POST(req:NextRequest){
   if(!evidence||!evidence.userId||evidence.outcome!=='REVIEW'||evidence.reviewStatus!=='PENDING')return NextResponse.json({error:'بررسی یافت نشد یا قبلاً تصمیم گرفتار شده است.'},{status:404});
 
   const userId=evidence.userId;
-  const user=await db.user.findUnique({where:{id:userId},select:{id:true,faceReviewStatus:true,consulateId:true,active:true,username:true}});
-  if(!user||!user.active)return NextResponse.json({error:'کاربر یافت نشد.'},{status:404});
-  const actorConsulate:string|null=a.consulateId;const userConsulate:string|null=user.consulateId;
-  if(a.role!=='SUPER_ADMIN'&&actorConsulate!==userConsulate)return forbidden();
+  // کاربرِ در انتظار بررسی (ثبت‌نام REVIEW) عمداً active:false است؛ تصمیم انسانی نباید به‌خاطر آن رد شود.
+  const user=await db.user.findUnique({where:{id:userId},select:{id:true,faceReviewStatus:true,consulateId:true,active:true,emailVerifiedAt:true,username:true}});
+  if(!user)return NextResponse.json({error:'کاربر یافت نشد.'},{status:404});
+  if(!reviewScopeAllows(a,user.consulateId))return forbidden();
 
   const now=new Date();
   let newStatus:string;let ticketStatus:string;let ticketResolution:string|null;let recapture=false;let reviewReason:string|undefined;
@@ -42,9 +42,16 @@ export async function POST(req:NextRequest){
     case 'ESCALATE':if(!reasonStr)return NextResponse.json({error:'دلیل برای Escalate الزامی است.'},{status:400});newStatus='PENDING';ticketStatus='REFERRED';ticketResolution='Escalate: '+reasonStr;reviewReason=reasonStr;break;
   }
 
-  const out=await db.$transaction(async(tx)=>{
-    await tx.user.update({where:{id:userId},data:{faceReviewStatus:newStatus,faceReviewAt:now,faceReviewReason:reviewReason}});
-    await tx.biometricEvidence.update({where:{id:reviewId},data:{reviewStatus:'DONE',reviewedBy:a.id,reviewedAt:now,reviewNote:reason??undefined}});
+  let out=true;
+  try{
+  await db.$transaction(async(tx)=>{
+    // CAS: فقط یک تصمیم برنده می‌شود؛ تصمیم دوم/هم‌زمانcount=0 می‌گیرد و تراکنش برمی‌گردد.
+    const claimed=await tx.biometricEvidence.updateMany({where:{id:reviewId,outcome:'REVIEW',reviewStatus:'PENDING'},data:{reviewStatus:'DONE',reviewedBy:a.id,reviewedAt:now,reviewNote:reason??undefined}});
+    if(claimed.count!==1)throw new Error('ALREADY_DECIDED');
+    const userData:any={faceReviewStatus:newStatus,faceReviewAt:now,faceReviewReason:reviewReason??null};
+    if(decision==='APPROVE')userData.active=activationOnApprove(user);
+    if(decision==='REJECT')userData.sessionVersion={increment:1};
+    await tx.user.update({where:{id:userId},data:userData});
     await tx.supportTicket.updateMany({where:{affectedUserId:userId,status:'OPEN'},data:{status:ticketStatus,resolution:ticketResolution,updatedAt:now}});
     await writeAuditTx(tx,a.id,'FACE_REVIEW_DECIDED',reviewId,`decision=${decision};reason=${reasonStr};userId=${userId}`);
     if(recapture){
@@ -53,7 +60,7 @@ export async function POST(req:NextRequest){
     }
     return true;
   });
-  if(!out)return NextResponse.json({error:'دلیل برای رد/Escalate الزامی است.'},{status:400});
+  }catch(e:any){if(e?.message==='ALREADY_DECIDED')return NextResponse.json({error:'این بررسی قبلاً تصمیم‌گیری شده است.'},{status:409});throw e}
 
   try{await enqueueEvent('REVIEW_COMPLETED',{id:reviewId,trackingCode:reviewId,userId:evidence.userId},decision==='APPROVE'?'READY':'STATUS',reviewId)}catch{}
   await auditLog(userId,'FACE_REVIEW_DECIDED',reviewId,`decision=${decision};reviewerId=${a.id}`).catch(()=>{});

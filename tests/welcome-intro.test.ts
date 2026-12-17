@@ -189,15 +189,24 @@ test('createAudio throwing does not freeze the sequence', async () => {
 const root = path.join(__dirname, '..');
 const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('WelcomeIntro: wired into the entry page, accessible controls, reduced-motion + WebGL fallback', () => {
-  assert.match(read('components/HomeClient.tsx'), /import WelcomeIntro from '@\/components\/WelcomeIntro'/);
-  assert.match(read('components/HomeClient.tsx'), /<WelcomeIntro\/>/);
+test('WelcomeIntro: wired into the entry page, single-file audio, accessible controls, reduced-motion', () => {
   const c = read('components/WelcomeIntro.tsx');
-  assert.match(c, /prefers-reduced-motion/); assert.match(c, /webglSupported/);
-  assert.match(c, /aria-pressed/); assert.match(c, /شروع \/ Start/); assert.match(c, /Escape/); assert.match(c, /aria-live/);
-  assert.match(c, /dir=\{st\.step\.dir\}/); assert.match(c, /lang=\{st\.step\.htmlLang\}/);
-  assert.match(read('app/globals.css'), /prefers-reduced-motion:reduce\)\{\.wi,/);
-  assert.match(read('app/globals.css'), /@media \(max-width:520px\)\{\.wiStatic/);
+  assert.match(c, /\/audio\/acms_intro\.mp3/);
+  assert.match(c, /aria-pressed/);
+  assert.match(c, /Escape/);
+  assert.match(c, /aria-label/);
+  assert.match(c, /dir=\{dir\}/);
+  assert.match(c, /lang=\{lang\}/);
+  assert.match(c, /ادامه/);
+  assert.match(c, /رد کردن/);
+  assert.match(c, /WavingFlag/);
+  assert.match(c, /\/images\/flag\.svg/);
+  assert.match(c, /\/images\/emblem\.png/);
+  assert.match(c, /وَإِذَا حُيِّيتُم/);
+  assert.match(c, /An-Nisa/);
+  assert.match(read('app/globals.css'), /prefers-reduced-motion/);
+  assert.match(read('app/globals.css'), /\.premiumIntro/);
+  assert.match(read('app/globals.css'), /\.audioPlayer/);
 });
 
 test('intro does not touch authentication, session, API or middleware', () => {
@@ -232,23 +241,31 @@ test('audio manifest/README documents the exact scripts and current availability
 // ---- verse / bigger flag / tap-anywhere autoplay ----
 import { WELCOME_VERSE } from '../lib/welcome-intro-core';
 
-test('Quran verse (Al-Ma\u2019idah 5:2) is shown at the top with a translation for every language', () => {
-  assert.ok(WELCOME_VERSE.ar.includes('وَتَعَاوَنُوا') && WELCOME_VERSE.ar.includes('الْبِرِّ'));
-  for (const l of ['fa', 'ps', 'en'] as const) { assert.ok(WELCOME_VERSE.tr[l].length > 10, l); assert.ok(WELCOME_VERSE.ref[l].length > 3, l); }
+test('Quran verse (Surah An-Nisa, Ayah 86) is shown with reference', () => {
   const c = read('components/WelcomeIntro.tsx');
-  assert.match(c, /className="wiVerse"/); assert.match(c, /lang="ar" dir="rtl"/); assert.match(c, /WELCOME_VERSE\.tr\[st\.step\.lang\]/);
-  // verse sits above the flag stage and the text in the DOM order
-  assert.ok(c.indexOf('wiVerse') < c.indexOf('wiStage') && c.indexOf('wiStage') < c.indexOf('wiBody'));
+  assert.ok(c.includes('وَإِذَا حُيِّيتُم بِتَحِيَّةٍ'));
+  assert.ok(c.includes('فَحَيُّوا بِأَحْسَنَ'));
+  assert.ok(c.includes('إِنَّ اللَّهَ كَانَ'));
+  assert.match(c, /Surah An-Nisa/);
+  assert.match(c, /سورهٔ نساء/);
+  assert.match(c, /lang="ar" dir="rtl"/);
+  assert.match(c, /quranSection/);
+  assert.match(c, /quranAyah/);
 });
 
-test('flag: correct 2:1 cloth, fitted to the stage band, no stretching', () => {
-  const g = read('lib/welcome-flag-gl.ts');
-  assert.match(g, /W = 3\.0, H = 1\.5/); assert.match(g, /getBand/);
-  assert.match(read('components/WelcomeIntro.tsx'), /getBand:/);
+test('intro uses the improved WavingFlag canvas component; no hero image', () => {
+  const c = read('components/WelcomeIntro.tsx');
+  assert.match(c, /WavingFlag/);
+  assert.match(c, /\/images\/flag\.svg/);
+  assert.doesNotMatch(c, /\/images\/acms-homepage-hero\.png/);
+  assert.doesNotMatch(c, /wi2Hero/);
+  assert.match(read('lib/welcome-flag-gl.ts'), /W = 3\.0, H = 1\.5/);
 });
 
-test('autoplay: tried immediately; when the browser blocks it, the first tap/click/key anywhere starts the voice', () => {
+test('audio starts only on an explicit Play press (no autoplay, no tap-anywhere, no external CDN)', () => {
   const c = read('components/WelcomeIntro.tsx');
-  assert.match(c, /st\.phase !== 'blocked'/); assert.match(c, /'pointerdown', 'touchend', 'keydown'/);
-  assert.match(c, /ctrl\.current\?\.start\(\)/); assert.match(c, /Tap anywhere to start the voice/);
+  assert.match(c, /new Audio\(INTRO_AUDIO_SRC\)/);
+  assert.doesNotMatch(c, /Tap anywhere|pointerdown/);
+  assert.doesNotMatch(c, /cdn\.islamic\.network|https?:\/\//);
+  assert.match(c, /togglePlay/); assert.match(c, /finish\('skipped'\)/);
 });

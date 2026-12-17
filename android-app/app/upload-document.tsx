@@ -16,7 +16,12 @@ type Kind = UploadDocumentInput['category'];
 const KINDS = Object.keys(DOCUMENT_KINDS) as Kind[];
 const hintText: Record<string, string> = { LOW_RESOLUTION: 'وضوح عکس کم است؛ با نور بهتر و نزدیک‌تر دوباره بگیرید.', UNEXPECTED_ASPECT_RATIO: 'ابعاد عکس با این نوع مدرک نمی‌خواند؛ نوع مدرک یا برش عکس را بررسی کنید.', DIMENSIONS_UNKNOWN: 'ابعاد عکس خوانده نشد.' };
 const errorText = (e: unknown): string => {
-  if (e instanceof ACMSApiError) return e.payload.code === 'DOCUMENT_KIND_MISMATCH' ? 'سرور تشخیص داد این عکس از نوع انتخاب‌شده نیست.' : e.info.message;
+  if (e instanceof ACMSApiError) {
+    if (e.payload.code === 'DOCUMENT_KIND_MISMATCH') return e.info.message || 'سرور تشخیص داد این عکس از نوع انتخاب‌شده نیست.';
+    if (e.payload.code === 'IMAGE_QUALITY_FAILED') return 'کیفیت تصویر مناسب نیست؛ مدرک را صاف، کامل و با نور کافی و بدون تاری دوباره بگیرید.';
+    if (e.payload.code === 'DOCUMENT_RECOGNITION_UNAVAILABLE') return 'بررسی خودکار مدرک موقتاً در دسترس نیست؛ کمی بعد دوباره تلاش کنید.';
+    return e.info.message;
+  }
   const m = e instanceof Error ? e.message : '';
   if (m === 'UPLOAD_SIZE_INVALID') return 'حجم عکس باید کمتر از ۵ مگابایت باشد.';
   if (m === 'UPLOAD_MIME_NOT_ALLOWED' || m === 'UPLOAD_EXTENSION_MISMATCH' || m === 'UPLOAD_CONTENT_MISMATCH') return 'فقط عکس JPEG یا PNG پذیرفته می‌شود.';
@@ -45,8 +50,8 @@ export default function UploadDocument() {
       const name = asset.fileName || `scan-${Date.now()}.${mime === 'image/png' ? 'png' : 'jpg'}`;
       const file = { uri: asset.uri, name, size: asset.fileSize ?? 0, type: mime };
       validateDocumentUploadMetadata(file);
-      await uploadDocument({ requestId: String(requestId), category: kind, file });
-      setMsg({ ok: true, text: 'مدرک ارسال شد و در انتظار بررسی است.' }); setAsset(null);
+      const result = await uploadDocument({ requestId: String(requestId), category: kind, file });
+      setMsg({ ok: true, text: result.verification?.state === 'NEEDS_REVIEW' ? 'مدرک ارسال شد؛ برای بررسی دستی کارمند ارجاع داده شد.' : 'مدرک ارسال شد و در انتظار بررسی است.' }); setAsset(null);
       queryCache.invalidate('docs:'); invalidateAfterApplicationChange(); // refresh checklist, lists and dashboard
     } catch (e) { setMsg({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };

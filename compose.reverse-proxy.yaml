@@ -1,0 +1,37 @@
+# Optional: Caddy reverse proxy (automatic HTTPS) in front of the standard ACMS stack.
+# Use together with compose.yaml (requires a real public hostname in ACMS_DOMAIN):
+#   ACMS_DOMAIN=your-domain.example docker compose -f compose.yaml -f compose.reverse-proxy.yaml --profile proxy up -d --build
+# The app itself stays published on 127.0.0.1:3000 only; Caddy is the sole public entrypoint.
+services:
+  proxy:
+    profiles: [proxy]
+    image: public.ecr.aws/docker/library/caddy:2.8-alpine
+    container_name: acms-proxy
+    restart: unless-stopped
+    environment:
+      ACMS_DOMAIN: ${ACMS_DOMAIN:?Set ACMS_DOMAIN to the public hostname for Caddy}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - acms_caddy_data:/data
+      - acms_caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - acms-internal
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  acms_caddy_data:
+  acms_caddy_config:

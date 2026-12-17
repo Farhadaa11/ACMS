@@ -1,0 +1,15 @@
+import Link from 'next/link';import type {Metadata} from 'next';import {listHistory} from '@/lib/history';import {pageMetadata,siteBase} from '@/lib/seo';import {breadcrumbLd,safeJsonLd} from '@/lib/seo-core';import {mediaUrl} from '@/lib/media';
+export const dynamic='force-dynamic';
+export async function generateMetadata():Promise<Metadata>{return pageMetadata('/history',{title:'تاریخ افغانستان | ACMS',description:'مروری بر تاریخ افغانستان از دوران باستان تا امروز، همراه با گالری تصاویر تاریخی با ذکر منبع و مجوز.'})}
+const KIND:any={IMAGE:'تصویر',FIGURE:'شخصیت',MONUMENT:'بنا و مکان',ARTIFACT:'اثر تاریخی',EVENT:'رویداد'};
+export default async function History({searchParams}:{searchParams:Promise<{q?:string;period?:string;kind?:string}>}){
+ const query=await searchParams;const {periods,items}=await listHistory(query);const {url}=await siteBase();
+ return <main dir="rtl" className="histPage"><script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(breadcrumbLd(url,[{name:'خانه',path:'/'},{name:'تاریخ افغانستان',path:'/history'}]))}}/>
+ <header className="histTop"><div className="container"><nav aria-label="مسیر صفحه" className="crumbs"><Link href="/">خانه</Link> ‹ <span>تاریخ افغانستان</span></nav><h1>تاریخ افغانستان</h1><p>از دوران باستان تا دوره‌ی معاصر</p></div></header>
+ <div className="container">
+ <section aria-labelledby="periods"><h2 id="periods" className="histH">دوره‌های تاریخی</h2>
+  {periods.length===0?<p className="noRows">هنوز دوره‌ای منتشر نشده است.</p>:<div className="periodGrid">{periods.map(p=><article key={p.id} className="periodCard"><span className="pYear">{p.yearLabel}</span><h3>{p.title}</h3><p>{p.summary}</p>{p.body&&<details><summary>ادامه</summary><div className="pBody">{p.body}</div></details>}<Link href={'/history?period='+p.slug+'#gallery'}>تصاویر این دوره ›</Link></article>)}</div>}</section>
+ <section aria-labelledby="gallery"><h2 id="gallery" className="histH">گالری تصاویر و آثار تاریخی</h2>
+  <form method="get" className="histFilter"><input name="q" defaultValue={query.q||''} placeholder="جست‌وجو…" aria-label="جست‌وجو"/><select name="period" defaultValue={query.period||''} aria-label="دوره"><option value="">همه‌ی دوره‌ها</option>{periods.map(p=><option key={p.id} value={p.slug}>{p.title}</option>)}</select><select name="kind" defaultValue={query.kind||''} aria-label="نوع"><option value="">همه‌ی انواع</option>{Object.entries(KIND).map(([k,v])=><option key={k} value={k}>{v as string}</option>)}</select><button className="btn primary">اعمال فیلتر</button></form>
+  {items.length===0?<p className="noRows">مورد تأییدشده‌ای یافت نشد.</p>:<div className="galGrid">{items.map(i=><Link key={i.id} href={'/history/'+i.slug} className="galCard">{i.mediaId?<img src={mediaUrl(i.mediaId)!} alt={i.altText||i.title} loading="lazy" width={400} height={300}/>:<div className="galNoImg">{KIND[i.kind]}</div>}<div><b>{i.title}</b><small>{[KIND[i.kind],i.approxDate,i.period?.title].filter(Boolean).join(' · ')}</small>{i.mediaId&&<small className="lic">{i.license}</small>}</div></Link>)}</div>}</section>
+ </div></main>}

@@ -9,7 +9,7 @@ import DocumentScan,{type ScanValue} from '@/components/face/DocumentScan';
 import {stepsFor,docFaceDecision,type FlowStep} from '@/lib/identity/flow-core';
 import {useI18n} from '@/components/i18n/I18nProvider';import LangSwitcher from '@/components/i18n/LangSwitcher';
 
-const EMPTY:any={fullName:'',fatherName:'',dateOfBirth:'',gender:'',residenceCountry:'',residenceCity:'',address:'',postalCode:'',phone:'',identityDocumentType:'',identityDocumentNumber:'',username:'',password:'',confirmPassword:'',email:'',consent:false};
+const EMPTY:any={fullName:'',fatherName:'',grandfatherName:'',placeOfBirth:'',dateOfBirth:'',gender:'',residenceCountry:'',residenceCity:'',address:'',addressProvince:'',addressDistrict:'',addressNeighborhood:'',addressStreet:'',addressAlley:'',addressHouseNumber:'',deliveryInstructions:'',deliveryAddress:'',deliveryRecipientName:'',deliveryRecipientPhone:'',postalCode:'',phone:'',secondaryPhone:'',identityDocumentType:'',identityDocumentNumber:'',username:'',password:'',confirmPassword:'',email:'',consent:false};
 const RED={color:'#b3261e'} as const;
 
 /**
@@ -30,7 +30,8 @@ export default function Signup(){
  const needs=nationality?requirementsFor(nationality):[];
  const mark=<b style={RED}>*</b>;
  // نام پارامتر عمداً «type» است (نه «t») تا تابع ترجمهٔ t سایه نیفتد.
- const inp=(k:string,type='text',dir:'rtl'|'ltr'='rtl')=><label>{t(LABELS[k])} {mark}<input required type={type} dir={dir} value={f[k]} onChange={ev=>set(k,ev.target.value)} aria-invalid={!!fe[k]}/>{fe[k]&&<span className="fieldErr">{fe[k]}</span>}</label>;
+  const inp=(k:string,type='text',dir:'rtl'|'ltr'='rtl')=><label>{t(LABELS[k])} {mark}<input required type={type} dir={dir} value={f[k]} onChange={ev=>set(k,ev.target.value)} aria-invalid={!!fe[k]}/>{fe[k]&&<span className="fieldErr">{fe[k]}</span>}</label>;
+  const optInp=(k:string,type='text',dir:'rtl'|'ltr'='rtl')=><label>{t(LABELS[k])}<input type={type} dir={dir} value={f[k]||''} onChange={ev=>set(k,ev.target.value)} aria-invalid={!!fe[k]}/>{fe[k]&&<span className="fieldErr">{fe[k]}</span>}</label>;
  const body=()=>({...f,track,nationality,identityDocumentType:track==='NON_AFGHAN'?'PASSPORT':f.identityDocumentType});
 
  const flow=stepsFor(track);const STEP_FA:Record<string,string>={INFO:'اطلاعات',PHOTO:'عکس ۳×۴',DOCUMENT:track==='NON_AFGHAN'?'پاسپورت':'مدرک هویتی',FACE:'تأیید چهره'};
@@ -101,6 +102,10 @@ export default function Signup(){
     {inp('residenceCountry')}{inp('residenceCity')}{inp('phone','tel','ltr')}</div>
    <label>{t(LABELS.address)} {mark}<textarea required rows={2} value={f.address} onChange={ev=>set('address',ev.target.value)} placeholder={t('لطفاً آدرس کامل محل سکونت را وارد کنید')}/>{fe.address&&<span className="fieldErr">{fe.address}</span>}</label>
    <label>{t(LABELS.postalCode)} {mark}<input required dir="ltr" inputMode="numeric" maxLength={12} value={f.postalCode} onChange={ev=>set('postalCode',ev.target.value.replace(/[^0-9۰-۹٠-٩]/g,''))} placeholder={t('کد پستی محل سکونت')}/>{fe.postalCode&&<span className="fieldErr">{fe.postalCode}</span>}</label>
+   <p className="trackNote">{t('مشخصات تکمیلی پروفایل و نشانی تحویل (اختیاری)')}</p>
+   <div className="twoFields">{optInp('grandfatherName')}{optInp('placeOfBirth')}{optInp('secondaryPhone','tel','ltr')}{optInp('addressProvince')}{optInp('addressDistrict')}{optInp('addressNeighborhood')}{optInp('addressStreet')}{optInp('addressAlley')}{optInp('addressHouseNumber')}{optInp('deliveryRecipientName')}{optInp('deliveryRecipientPhone','tel','ltr')}</div>
+   <label>{t(LABELS.deliveryAddress)}<textarea rows={2} value={f.deliveryAddress||''} onChange={ev=>set('deliveryAddress',ev.target.value)} placeholder={t('فقط اگر نشانی تحویل با محل سکونت متفاوت است')}/>{fe.deliveryAddress&&<span className="fieldErr">{fe.deliveryAddress}</span>}</label>
+   <label>{t(LABELS.deliveryInstructions)}<textarea rows={2} value={f.deliveryInstructions||''} onChange={ev=>set('deliveryInstructions',ev.target.value)}/>{fe.deliveryInstructions&&<span className="fieldErr">{fe.deliveryInstructions}</span>}</label>
 
    {needs.length>0&&<div className="docNeeds"><b>{t('مدارک لازم (اسکن آن‌ها پس از ثبت‌نام بارگذاری می‌شود)')}</b><ul>{needs.map(n=><li key={n.id}>{t(n.label)}</li>)}</ul>
     {track==='NON_AFGHAN'&&<small>{t('تا بارگذاری همهٔ مدارک لازم، ثبت درخواست ویزا باز نمی‌شود.')}</small>}</div>}
@@ -130,10 +135,11 @@ export default function Signup(){
    <DocumentScan docType={body().identityDocumentType} reference={track==='NON_AFGHAN'} value={scan} onChange={v=>{setScan(v);setLive(null);setFe(x=>({...x,doc:''}))}} error={fe.doc}/>
    {docMatch?.decision==='MATCH'&&<p className="faceOk">✓ {t('چهرهٔ مدرک با عکس ۳×۴ یکسان است.')}</p>}
    {docMatch?.decision==='REVIEW'&&<p style={{color:'#a34b24'}}>⚠ {t('شباهت چهره متوسط است؛ ثبت‌نام ادامه می‌یابد و کارمند بررسی می‌کند.')}</p>}
-   {(docMatch?.decision==='MISMATCH'||docMatch?.decision==='INVALID')&&<div className="errorBox" role="alert">{t('چهرهٔ روی مدرک با عکس ۳×۴ یکسان نیست. مدرک یا عکس درست را بارگذاری کنید.')}</div>}
+    {docMatch?.decision==='MISMATCH'&&<div style={{color:'#a34b24'}} role="alert">⚠ {t('چهرهٔ روی مدرک با عکس ۳×۴ یکسان تشخیص داده نشد. اگر عکس‌ها درست‌اند، ادامه دهید؛ پرونده برای بررسی کارمند ارجاع می‌شود.')}</div>}
+    {docMatch?.decision==='INVALID'&&<div style={{color:'#a34b24'}} role="alert">⚠ {t('چهره‌ای در تصویر مدرک یا عکس ۳×۴ پیدا نشد؛ ممکن است کیفیت تصویر پایین باشد. عکس واضح‌تر بگیرید، یا ادامه دهید تا کارمند بررسی کند.')}</div>}
    {track==='NON_AFGHAN'&&nat==='IR'&&<small>{t('کارت ملی ایران را پس از ثبت‌نام در پورتال بارگذاری می‌کنید.')}</small>}
    {e&&<div className="errorBox" role="alert">{e}</div>}
-   <div style={{display:'flex',gap:8,marginTop:10}}><button type="button" className="btn" onClick={goBack}>{t('بازگشت')}</button><button type="button" className="btn primary" disabled={!scan||!ref||docMatch?.decision==='MISMATCH'||docMatch?.decision==='INVALID'} onClick={goNext}>{t('ادامه')}</button></div></section>}
+   <div style={{display:'flex',gap:8,marginTop:10}}><button type="button" className="btn" onClick={goBack}>{t('بازگشت')}</button><button type="button" className="btn primary" disabled={!scan||!ref} onClick={goNext}>{t('ادامه')}</button></div></section>}
   {step==='FACE'&&<section>
    <h3>{t('تأیید زنده')} {mark}</h3>
    {live?<p className="faceOk">✓ {t('تأیید زندهٔ چهره انجام شد')} <button type="button" className="btn" onClick={()=>{setLive(null);startLive()}}>{t('تکرار')}</button></p>

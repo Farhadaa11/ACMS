@@ -36,9 +36,10 @@ test('snapshot: freshness window and open-request statuses',()=>{
  for(const s of ['COMPLETED','REJECTED','ARCHIVED','ISSUED','READY_FOR_PICKUP'])assert.equal(isOpenRequestStatus(s),false);
  assert.match(snapshotFileName(Date.UTC(2026,10,28,9,30)),/^face-capture-20261128\d{4}\.jpg$/);
 });
-test('finance sees every document category incl. system FACE_CAPTURE; users cannot upload FACE_CAPTURE',()=>{
- for(const c of [...DOC_CATEGORIES,...SYSTEM_DOC_CATEGORIES])assert.ok(FINANCE_VISIBLE_CATEGORIES.includes(c),c);
- assert.equal(categoryVisibleTo('FINANCE','FACE_CAPTURE'),true);
- assert.equal(categoryVisibleTo('FINANCE','PASSPORT'),true);
+test('D-02: FINANCE sees only PAYMENT_RECEIPT (no identity/FACE_CAPTURE); users cannot upload FACE_CAPTURE',()=>{
+ assert.deepEqual([...FINANCE_VISIBLE_CATEGORIES],['PAYMENT_RECEIPT']);
+ assert.equal(categoryVisibleTo('FINANCE','FACE_CAPTURE'),false);
+ assert.equal(categoryVisibleTo('FINANCE','PASSPORT'),false);
+ assert.equal(categoryVisibleTo('FINANCE','PAYMENT_RECEIPT'),true);
  assert.equal((DOC_CATEGORIES as readonly string[]).includes('FACE_CAPTURE'),false);
 });

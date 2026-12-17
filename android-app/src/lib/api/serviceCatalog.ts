@@ -1,5 +1,6 @@
 import { apiRequest } from './client';
-export type FormField = { key: string; label: string; type: 'text'|'textarea'|'number'|'date'|'select'|'checkbox'; required?: boolean; options?: string[] };
+export type FormFieldType = 'text'|'textarea'|'number'|'date'|'select'|'checkbox'|'name'|'phone'|'tazkira'|'passport'|'year';
+export type FormField = { key: string; label: string; type: FormFieldType; required?: boolean; options?: string[]; requiredWhen?: { key: string; in: string[] }; when?: 'past'|'future'; min?: number; max?: number; hint?: string };
 export type ConsularService = {
   id: string; code: string; title: string; description?: string | null;
   audience?: 'AFGHAN' | 'NON_AFGHAN'; fee?: number; estimatedDays?: number;

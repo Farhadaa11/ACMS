@@ -28,7 +28,7 @@ export async function startOtpChallenge(userId:string,ip:string|null,challengeId
 
 /** Email OTP delivery; address comes from the user's verified account email, never from client input. */
 export async function startEmailOtpChallenge(userId:string,email:string,ip:string|null,challengeId?:string):Promise<{ok:true;challengeId:string}|{ok:false;reason:'RATE'|'SEND_FAILED'}>{
- const normalized=email.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))return{ok:false,reason:'SEND_FAILED'};
+  const normalized=email.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))return{ok:false,reason:'SEND_FAILED'};
  const since=new Date(Date.now()-OTP_REQUEST_LIMIT.windowMs);
  if(await db.oTPVerification.count({where:{userId,purpose:PURPOSE,createdAt:{gt:since}}})>=OTP_REQUEST_LIMIT.max)return{ok:false,reason:'RATE'};
  const code=genOtp();const row=await db.oTPVerification.create({data:{...(challengeId?{id:challengeId}:{}),userId,channel:'EMAIL',purpose:PURPOSE,ipAddress:ip,codeHash:hashCode(code,PURPOSE,pepper()),expiresAt:new Date(Date.now()+OTP_TTL_MS)}});

@@ -1,0 +1,21 @@
+# Disposable, local-only PostgreSQL for Stage 34 payment integration tests.
+# This file intentionally has no application service and no persistent volume.
+services:
+  payment-test-db:
+    image: postgres:16-alpine
+    container_name: acms-stage34-payment-test-db
+    environment:
+      POSTGRES_DB: acms_payment_test
+      POSTGRES_USER: acms_test
+      POSTGRES_PASSWORD: acms_local_test_only
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U acms_test -d acms_payment_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true

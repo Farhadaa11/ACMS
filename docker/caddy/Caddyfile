@@ -1,0 +1,18 @@
+{
+	# Optional ACME contact; set ACME_EMAIL in the environment. Caddy reads it as a placeholder.
+	email {$ACME_EMAIL:}
+}
+
+{$ACMS_DOMAIN} {
+	encode gzip
+	reverse_proxy app:3000
+
+	header {
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

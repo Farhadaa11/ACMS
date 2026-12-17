@@ -3,7 +3,7 @@ import {db} from '@/lib/db';import {requireRole,audit} from '@/lib/auth';import 
 import {buildStamp,renderCaseSheet,type Stamp} from '@/lib/case-sheet-core';
 import {existsSync} from 'node:fs';import {join} from 'node:path';
 export const dynamic='force-dynamic';
-const ROLES=['SUPER_ADMIN','CONSULAR_ADMIN','DEPT_MANAGER','OFFICER','FINANCE','PASSPORT_OFFICER','MEDIA_OFFICER','MARRIAGE_OFFICER','STUDENT_OFFICER','DOCUMENTS_OFFICER'];
+const ROLES=['SUPER_ADMIN','CONSULAR_ADMIN','DEPT_MANAGER','OFFICER','PASSPORT_OFFICER','MEDIA_OFFICER','MARRIAGE_OFFICER','STUDENT_OFFICER','DOCUMENTS_OFFICER'];
 const json=(b:object,s=200)=>NextResponse.json(b,{status:s});
 /** برگهٔ A4 راست‌چین پرونده با مهرهای الکترونیکی؛ همهٔ مهرها از رکوردهای واقعی DB ساخته می‌شوند (نه ورودی کاربر). مرورگر: چاپ ← ذخیره به PDF. */
 export async function GET(req:NextRequest){
@@ -29,6 +29,10 @@ export async function GET(req:NextRequest){
  if(r.issuance)stamps.push(buildStamp({kind:'CASE_ISSUED',caseRef:r.trackingCode,actorName:nm.get(r.issuance.issuedById)||'—',actorId:r.issuance.issuedById,at:r.issuance.issuedAt,fields:{'شمارهٔ سند':r.issuance.documentNumber}},key));
  // لوگو فقط اگر فایل مرجع موجود باشد درج می‌شود؛ تأیید رسمی‌بودن آن با سازمان است.
  const logoUrl=existsSync(join(process.cwd(),'public/images/emblem-original.png'))?'/images/emblem-original.png':null;
- const html=renderCaseSheet({trackingCode:r.trackingCode,serviceTitle:r.service.title,applicantName:r.applicantName,status:r.status,createdAt:r.createdAt,invoice:pay?.invoice?{number:pay.invoice.number,amount:pay.invoice.convertedCurrency==='IRR'?pay.invoice.convertedAmount:pay.invoice.convertedAmount*10,currency:'IRR',status:pay.invoice.status}:null,stamps,logoUrl,generatedAt:new Date()});
- await audit(u.id,'CASE_SHEET_VIEWED',r.trackingCode).catch(()=>{});
- return new NextResponse(html,{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})}
+  const html=renderCaseSheet({trackingCode:r.trackingCode,serviceTitle:r.service.title,applicantName:r.applicantName,status:r.status,createdAt:r.createdAt,invoice:pay?.invoice?{number:pay.invoice.number,amount:pay.invoice.convertedCurrency==='IRR'?pay.invoice.convertedAmount:pay.invoice.convertedAmount*10,currency:'IRR',status:pay.invoice.status}:null,stamps,logoUrl,generatedAt:new Date()});
+  const escW=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const wmText=`ACMS — استفادهٔ رسمی · ${escW(String((u as any).username??u.id))} · ${new Date().toISOString().slice(0,16).replace('T',' ')} · ${escW(r.trackingCode)}`;
+  const wmHtml=`<div aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden">${Array.from({length:12},(_,i)=>`<div style="position:absolute;top:${i*11}%;left:-10%;width:130%;transform:rotate(-24deg);text-align:center;font-size:15px;color:rgba(120,20,20,.13);font-weight:700;white-space:nowrap">${wmText}</div>`).join('')}</div>`;
+  const stampedHtml=html.includes('</body>')?html.replace('</body>',wmHtml+'</body>'):html;
+  await audit(u.id,'CASE_SHEET_VIEWED',r.trackingCode).catch(()=>{});
+  return new NextResponse(stampedHtml,{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})}

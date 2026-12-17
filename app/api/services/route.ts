@@ -1,10 +1,10 @@
-import {NextRequest,NextResponse} from 'next/server'; import {db} from '@/lib/db'; import {requireRole,audit,getSession} from '@/lib/auth';import {filterServices,normalizeNationality} from '@/lib/portal-core'; import {z} from 'zod';import {withCurrentPrices} from '@/lib/pricing';import {textToSchema} from '@/lib/forms';import {serviceDocumentPresentation} from '@/lib/service-catalog-presentation';import {officialFormFor} from '@/lib/official-forms/registry';
+import {NextRequest,NextResponse} from 'next/server'; import {db} from '@/lib/db'; import {requireRole,audit,getSession} from '@/lib/auth';import {filterServices,normalizeNationality} from '@/lib/portal-core'; import {z} from 'zod';import {withCurrentPrices} from '@/lib/pricing';import {textToSchema} from '@/lib/forms';import {serviceDocumentPresentation} from '@/lib/service-catalog-presentation';import {officialFormFor} from '@/lib/official-forms/registry';import {effectiveActive} from '@/lib/service-availability-core';
 function presentService(service:any){
  const presentation=serviceDocumentPresentation(service.code);
  const officialFormAvailable=!!officialFormFor(service.code);
  return {...service,...presentation,officialFormAvailable,formMode:officialFormAvailable?'OFFICIAL_MAPPED':'ONLINE_GENERIC'};
 }
-export async function GET(){const services=await db.service.findMany({where:{active:true},orderBy:{title:'asc'}});const ses=await getSession();
+export async function GET(){const allServices=await db.service.findMany({orderBy:{title:'asc'}});const services=allServices.filter(s=>effectiveActive(s));const ses=await getSession();
  let visible=services;
  if(ses?.role==='CITIZEN'){const pr=await db.applicantProfile.findUnique({where:{userId:ses.id},select:{nationality:true}});visible=filterServices(services,normalizeNationality(pr?.nationality));}
  const priced=await withCurrentPrices(visible);

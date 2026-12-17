@@ -24,16 +24,17 @@ export function resolvePeriod(kind:string,now:Date,fromS?:string|null,toS?:strin
 /** رشد درصدی نسبت به دورهٔ قبل؛ دورهٔ قبل صفر ← null (تقسیم بر صفر و درصد جعلی نمی‌سازیم). */
 export const growthPct=(cur:number,prev:number):number|null=>prev>0?Math.round(((cur-prev)/prev)*1000)/10:null;
 
-export type ReqRow={status:string;serviceCode:string;consulateId:string|null};
+export type ReqRow={status:string;serviceCode:string;consulateId:string|null;processingConsulateId?:string|null};
 export const COMPLETED=['COMPLETED','READY_FOR_PICKUP'];
 /** دسته‌ها جدا از هم‌اند و جمعشان برابر کل است: ایجاد‌شده = تکمیل‌شده + ردشده + مدارک ناقص + در انتظار. */
 export function summarizeRequests(rows:ReqRow[]){
- const created=rows.length;let completed=0,rejected=0,missingDocs=0;const byService:Record<string,number>={},byCenter:Record<string,{count:number;completed:number}>={};
+ const created=rows.length;let completed=0,rejected=0,missingDocs=0; const byService:Record<string,number>={},byCenter:Record<string,{count:number;completed:number}>={},byProcessingCenter:Record<string,{count:number;completed:number}>={};
  for(const r of rows){
   const done=COMPLETED.includes(r.status);if(done)completed++;else if(r.status==='REJECTED')rejected++;else if(r.status==='NEEDS_CORRECTION')missingDocs++;
   byService[r.serviceCode]=(byService[r.serviceCode]||0)+1;
-  const k=r.consulateId||'-';(byCenter[k]??={count:0,completed:0}).count++;if(done)byCenter[k].completed++}
- return{created,completed,rejected,missingDocs,pending:created-completed-rejected-missingDocs,byService,byCenter}}
+  const k=r.consulateId||'-';(byCenter[k]??={count:0,completed:0}).count++;if(done)byCenter[k].completed++
+  const pk=r.processingConsulateId||r.consulateId||'-';(byProcessingCenter[pk]??={count:0,completed:0}).count++;if(done)byProcessingCenter[pk].completed++}
+ return{created,completed,rejected,missingDocs,pending:created-completed-rejected-missingDocs,byService,byCenter,byProcessingCenter}}
 
 export type Metric={current:number;previous:number;growthPct:number|null};
 export const metric=(cur:number,prev:number):Metric=>({current:cur,previous:prev,growthPct:growthPct(cur,prev)});

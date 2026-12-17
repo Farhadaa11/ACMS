@@ -16,6 +16,7 @@ export async function GET(_r: NextRequest, { params }: { params: Promise<{ id: s
   const { id } = await params;
   const u = await requireRole(STAFF); if (!u) return denied();
   const sc = await requestScope(u); if (!sc) return denied();
+  if (!(sc.perms as string[]).includes('case.review') && !(sc.perms as string[]).includes('workflow.manage')) return denied();
   const r = await db.consularRequest.findFirst({ where: { id, ...sc.where }, select: { id: true } }); if (!r) return json({ error: 'مورد یافت نشد.' }, 404);
   const inst = await db.workflowInstance.findMany({ where: { requestId: id }, orderBy: { startedAt: 'desc' }, take: 10, include: { actions: { orderBy: { createdAt: 'asc' } }, slaExtensions: { orderBy: { createdAt: 'asc' } }, version: { include: { definition: true, steps: { orderBy: { order: 'asc' } } } } } });
   return json(inst.map(row => ({ ...row, currentStep: row.version.steps.find(step => step.order === row.currentStepOrder) ?? null })) as any);

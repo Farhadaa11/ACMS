@@ -31,6 +31,19 @@ export function canReviewBiometricEvidence(actor: { role: string; permissions: r
   return actor.role === 'SUPER_ADMIN' || (actor.role === 'CONSULAR_ADMIN' && actor.permissions.includes('case.review'));
 }
 
+/** دامنهٔ مجاز تصمیم بررسی هویت: SUPER_ADMIN همه؛ CONSULAR_ADMIN فقط شعبهٔ خودش و شهروندِ بدون شعبه (صف مرکزی ثبت‌نام).
+ * شهروند هنگام ثبت‌نام هنوز consulateId ندارد؛ بدون قاعدهٔ null صف برای مدیر کنسولی همیشه خالی و تصمیم ناممکن بود. */
+export function reviewScopeAllows(actor: { role: string; consulateId?: string | null }, userConsulateId: string | null | undefined): boolean {
+  if (actor.role === 'SUPER_ADMIN') return true;
+  if (actor.role !== 'CONSULAR_ADMIN' || !actor.consulateId) return false;
+  return userConsulateId == null || userConsulateId === actor.consulateId;
+}
+
+/** پس از APPROVE انسانی: فعال‌سازی فقط اگر ایمیل قبلاً تأیید شده باشد؛ تأیید چهره هرگز جایگزین تأیید ایمیل نمی‌شود. */
+export function activationOnApprove(user: { active: boolean; emailVerifiedAt: Date | null }): boolean {
+  return user.active || user.emailVerifiedAt != null;
+}
+
 // ---------------- رمز موقت ----------------
 export const TEMP_PASSWORD_TTL_MS = 24 * 3600_000;
 export type TempState = { mustChangePassword: boolean; tempPasswordExpiresAt: Date | null };

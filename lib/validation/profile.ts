@@ -1,5 +1,6 @@
 // اعتبارسنجی «همهٔ فیلدها اجباری». یک منبع واحد برای سرور و کلاینت؛ خروجی: پیام فارسی برای هر فیلد.
 import {normalizeNationality,idDocAllowed,isTrack,trackMatches,type SignupTrack} from '../portal-core';
+import {jalaliToGregorian,normalizeDigits} from '../identity/ocr-extract';
 export type Errors=Record<string,string>;
 export type Result<T>={ok:true;data:T}|{ok:false;errors:Errors;error:string};
 const s=(v:unknown)=>typeof v==='string'?v.trim().replace(/\s+/g,' '):'';
@@ -8,26 +9,48 @@ const len=(e:Errors,k:string,label:string,v:string,min:number,max:number)=>{if(!
 
 export const GENDERS=['MALE','FEMALE'] as const;
 export const ID_TYPES=['TAZKIRA','PASSPORT','AMAYESH'] as const;
-export const LABELS:Record<string,string>={fullName:'نام و نام خانوادگی',fatherName:'نام پدر',phone:'شماره تماس',username:'نام کاربری',password:'رمز عبور',dateOfBirth:'تاریخ تولد',gender:'جنسیت',nationality:'تابعیت',residenceCountry:'کشور اقامت',residenceCity:'شهر اقامت',address:'نشانی',postalCode:'کد پستی',identityDocumentType:'نوع مدرک هویتی',identityDocumentNumber:'شمارهٔ مدرک هویتی',consent:'رضایت‌نامهٔ داده‌های بیومتریک',employeeNo:'شمارهٔ پرسنلی',jobTitle:'عنوان شغلی',photo:'عکس ۳×۴',track:'نوع ثبت‌نام'};
+export const LABELS:Record<string,string>={fullName:'نام و نام خانوادگی',fatherName:'نام پدر',grandfatherName:'نام پدرکلان',placeOfBirth:'محل تولد',phone:'شماره تماس',secondaryPhone:'شماره تماس دوم',username:'نام کاربری',password:'رمز عبور',dateOfBirth:'تاریخ تولد',gender:'جنسیت',nationality:'تابعیت',residenceCountry:'کشور اقامت',residenceCity:'شهر اقامت',address:'نشانی',addressProvince:'استان',addressDistrict:'ناحیه / ولسوالی',addressNeighborhood:'محله',addressStreet:'خیابان',addressAlley:'کوچه',addressHouseNumber:'شماره خانه / ساختمان',deliveryInstructions:'دستورالعمل تحویل',deliveryAddress:'نشانی تحویل (در صورت تفاوت)',deliveryRecipientName:'نام دریافت‌کنندهٔ تحویل',deliveryRecipientPhone:'تلفن دریافت‌کنندهٔ تحویل',postalCode:'کد پستی',identityDocumentType:'نوع مدرک هویتی',identityDocumentNumber:'شمارهٔ مدرک هویتی',consent:'رضایت‌نامهٔ داده‌های بیومتریک',employeeNo:'شمارهٔ پرسنلی',jobTitle:'عنوان شغلی',photo:'عکس ۳×۴',track:'نوع ثبت‌نام'};
 
-export type Profile={fullName:string;fatherName:string;phone:string;dateOfBirth:string;gender:typeof GENDERS[number];nationality:string;residenceCountry:string;residenceCity:string;address:string;postalCode:string;identityDocumentType:typeof ID_TYPES[number];identityDocumentNumber:string};
+export type Profile={fullName:string;fatherName:string;phone:string;dateOfBirth:string;gender:typeof GENDERS[number];nationality:string;residenceCountry:string;residenceCity:string;address:string;postalCode:string;identityDocumentType:typeof ID_TYPES[number];identityDocumentNumber:string;grandfatherName?:string;placeOfBirth?:string;secondaryPhone?:string;addressProvince?:string;addressDistrict?:string;addressNeighborhood?:string;addressStreet?:string;addressAlley?:string;addressHouseNumber?:string;deliveryInstructions?:string;deliveryAddress?:string;deliveryRecipientName?:string;deliveryRecipientPhone?:string};
+export const EXTENDED_PROFILE_FIELDS=['grandfatherName','placeOfBirth','secondaryPhone','addressProvince','addressDistrict','addressNeighborhood','addressStreet','addressAlley','addressHouseNumber','deliveryInstructions','deliveryAddress','deliveryRecipientName','deliveryRecipientPhone'] as const;
+export type ExtendedProfileField=typeof EXTENDED_PROFILE_FIELDS[number];
 
 export const isoDate=(v:string)=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v);if(!m)return null;const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3]?d:null};
+/** Accept Gregorian ISO (YYYY-MM-DD, dash form stays Gregorian) or Jalali
+ *  slash forms YYYY/MM/DD and DD/MM/YYYY; returns normalized ISO Gregorian. */
+export function normalizeDateOfBirth(v:string):string|null{
+ const t=normalizeDigits(String(v||'')).trim();
+ const iso=isoDate(t);if(iso)return t;
+ let m=/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(t);
+ if(m){const y=+m[1];if(y>=1200&&y<=1600)return jalaliToGregorian(`${m[1]}/${m[2]}/${m[3]}`);return null}
+ m=/^(\d{1,2})[/.](\d{1,2})[/](\d{4})$/.exec(t);
+ if(m){const y=+m[3];if(y>=1200&&y<=1600)return jalaliToGregorian(`${m[3]}/${m[2]}/${m[1]}`)}
+ return null;
+}
+const optLen=(e:Errors,k:string,label:string,v:string,min:number,max:number)=>{if(v&&(v.length<min||v.length>max))e[k]=`«${label}» باید بین ${min} تا ${max} نویسه باشد.`};
 export const phoneOk=(v:string)=>/^\+?[0-9]{8,15}$/.test(v.replace(/[\s\-()]/g,''));
 
 /** پروفایل شهروند: همهٔ فیلدها اجباری‌اند (ثبت‌نام و ویرایش). */
 export function validateProfile(input:any,now=new Date()):Result<Profile>{
  const e:Errors={};const i=input||{};
  const p:any={fullName:s(i.fullName),fatherName:s(i.fatherName),phone:s(i.phone).replace(/[\s\-()]/g,''),dateOfBirth:s(i.dateOfBirth),gender:s(i.gender),nationality:s(i.nationality),residenceCountry:s(i.residenceCountry),residenceCity:s(i.residenceCity),address:s(i.address),postalCode:s(i.postalCode),identityDocumentType:s(i.identityDocumentType),identityDocumentNumber:s(i.identityDocumentNumber).toUpperCase()};
+ for(const k of EXTENDED_PROFILE_FIELDS)p[k]=s(i[k]);
+ if(p.secondaryPhone)p.secondaryPhone=p.secondaryPhone.replace(/[\s\-()]/g,'');
+ if(p.deliveryRecipientPhone)p.deliveryRecipientPhone=p.deliveryRecipientPhone.replace(/[\s\-()]/g,'');
  len(e,'fullName',LABELS.fullName,p.fullName,3,120);len(e,'fatherName',LABELS.fatherName,p.fatherName,2,80);
  if(!p.phone)e.phone='«شماره تماس» الزامی است.';else if(!phoneOk(p.phone))e.phone='«شماره تماس» نامعتبر است (فقط رقم، با پیش‌شمارهٔ اختیاری +).';
- if(!p.dateOfBirth)e.dateOfBirth='«تاریخ تولد» الزامی است.';else{const d=isoDate(p.dateOfBirth);if(!d||d>now||d.getUTCFullYear()<1900)e.dateOfBirth='«تاریخ تولد» نامعتبر است.'}
+ if(!p.dateOfBirth)e.dateOfBirth='«تاریخ تولد» الزامی است.';else{const iso=normalizeDateOfBirth(p.dateOfBirth);const d=iso?isoDate(iso):null;if(!d||d>now||d.getUTCFullYear()<1900)e.dateOfBirth='«تاریخ تولد» نامعتبر است.';else p.dateOfBirth=iso}
  if(!p.gender)e.gender='«جنسیت» الزامی است.';else if(!(GENDERS as readonly string[]).includes(p.gender))e.gender='«جنسیت» نامعتبر است.';
  len(e,'nationality',LABELS.nationality,p.nationality,2,60);if(!e.nationality){const c=normalizeNationality(p.nationality);if(c)p.nationality=c;else e.nationality='«تابعیت» نامعتبر است.'}len(e,'residenceCountry',LABELS.residenceCountry,p.residenceCountry,2,60);len(e,'residenceCity',LABELS.residenceCity,p.residenceCity,2,60);len(e,'address',LABELS.address,p.address,5,300);
  if(!p.postalCode)e.postalCode='«کد پستی» الزامی است.';else if(!/^[0-9۰-۹٠-٩]{4,12}$/.test(p.postalCode))e.postalCode='«کد پستی» باید ۴ تا ۱۲ رقم باشد.';else p.postalCode=p.postalCode.replace(/[۰-۹]/g,(d:string)=>String(d.charCodeAt(0)-0x06F0)).replace(/[٠-٩]/g,(d:string)=>String(d.charCodeAt(0)-0x0660));
  if(!p.identityDocumentType)e.identityDocumentType='«نوع مدرک هویتی» الزامی است.';else if(!(ID_TYPES as readonly string[]).includes(p.identityDocumentType))e.identityDocumentType='«نوع مدرک هویتی» نامعتبر است.';
  if(!e.identityDocumentType&&!e.nationality&&!idDocAllowed(p.nationality,p.identityDocumentType))e.identityDocumentType='«نوع مدرک هویتی» نامعتبر است.';
  if(!p.identityDocumentNumber)e.identityDocumentNumber='«شمارهٔ مدرک هویتی» الزامی است.';else if(!/^[A-Z0-9\-\/]{4,40}$/.test(p.identityDocumentNumber))e.identityDocumentNumber='«شمارهٔ مدرک هویتی» نامعتبر است (۴ تا ۴۰ حرف انگلیسی/رقم).';
+ optLen(e,'grandfatherName',LABELS.grandfatherName,p.grandfatherName,2,80);optLen(e,'placeOfBirth',LABELS.placeOfBirth,p.placeOfBirth,2,80);
+ if(p.secondaryPhone&&!phoneOk(p.secondaryPhone))e.secondaryPhone='«شماره تماس دوم» نامعتبر است.';
+ optLen(e,'addressProvince',LABELS.addressProvince,p.addressProvince,2,60);optLen(e,'addressDistrict',LABELS.addressDistrict,p.addressDistrict,2,60);optLen(e,'addressNeighborhood',LABELS.addressNeighborhood,p.addressNeighborhood,2,80);optLen(e,'addressStreet',LABELS.addressStreet,p.addressStreet,2,80);optLen(e,'addressAlley',LABELS.addressAlley,p.addressAlley,1,80);optLen(e,'addressHouseNumber',LABELS.addressHouseNumber,p.addressHouseNumber,1,30);
+ optLen(e,'deliveryInstructions',LABELS.deliveryInstructions,p.deliveryInstructions,5,300);optLen(e,'deliveryAddress',LABELS.deliveryAddress,p.deliveryAddress,5,300);optLen(e,'deliveryRecipientName',LABELS.deliveryRecipientName,p.deliveryRecipientName,3,120);
+ if(p.deliveryRecipientPhone&&!phoneOk(p.deliveryRecipientPhone))e.deliveryRecipientPhone='«تلفن دریافت‌کنندهٔ تحویل» نامعتبر است.';
  return fin(p as Profile,e)}
 
 export const validUsername=(v:string)=>/^[a-z0-9_.]{3,40}$/.test(v);

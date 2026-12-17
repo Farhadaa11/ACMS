@@ -1,4 +1,4 @@
-const FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date', 'select', 'checkbox']);
+const FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date', 'select', 'checkbox', 'name', 'phone', 'tazkira', 'passport', 'year']);
 const KEY_PATTERN = /^[a-zA-Z0-9_-]{1,48}$/;
 
 /** Safely parse a server-provided service form schema. Invalid and duplicate fields are skipped. */
@@ -23,7 +23,15 @@ export function parseServiceFormSchema(raw) {
       if (options.length === 0) continue;
     }
     seen.add(key);
-    fields.push({ key, label, type, required: item.required === true, ...(options ? { options } : {}) });
+    const field = { key, label, type, required: item.required === true, ...(options ? { options } : {}) };
+    if (item.requiredWhen && typeof item.requiredWhen.key === 'string' && KEY_PATTERN.test(item.requiredWhen.key) && Array.isArray(item.requiredWhen.in)) {
+      field.requiredWhen = { key: item.requiredWhen.key, in: item.requiredWhen.in.filter(x => typeof x === 'string').map(x => x.slice(0, 100)).slice(0, 30) };
+    }
+    if (item.when === 'past' || item.when === 'future') field.when = item.when;
+    if (typeof item.min === 'number' && Number.isFinite(item.min)) field.min = item.min;
+    if (typeof item.max === 'number' && Number.isFinite(item.max)) field.max = item.max;
+    if (typeof item.hint === 'string' && item.hint.trim()) field.hint = item.hint.trim().slice(0, 160);
+    fields.push(field);
   }
   return fields;
 }

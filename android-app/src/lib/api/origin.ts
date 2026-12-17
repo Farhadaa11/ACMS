@@ -22,3 +22,12 @@ export function signupUrl(): string {
   assertApiOrigin();
   return `${baseUrl}/signup`;
 }
+
+/** URL of the web page that resumes this app's mobile LOGIN face challenge (camera stages run there; tokens are issued by /api/mobile/auth/face-complete afterwards). */
+export function faceLoginUrl(p: { challengeId: string; steps: string[]; voiceCode?: string; expiresAt?: string }): string {
+  assertApiOrigin();
+  const q = new URLSearchParams({ challengeId: p.challengeId, steps: JSON.stringify(p.steps) });
+  if (p.voiceCode) q.set('voiceCode', p.voiceCode);
+  if (p.expiresAt) q.set('expiresAt', p.expiresAt);
+  return `${baseUrl}/face-login?${q.toString()}`;
+}

@@ -1,207 +1,319 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import {
-  INTRO_SESSION_KEY, INTRO_STEPS, WELCOME_VERSE, IntroController, type IntroState, type IntroEnd,
-} from '@/lib/welcome-intro-core';
-import { startFlagGL, webglSupported, type FlagGL } from '@/lib/welcome-flag-gl';
+import WavingFlag from '@/components/WavingFlag';
+import { INTRO_SESSION_KEY } from '@/lib/welcome-intro-core';
+import { useI18n } from '@/components/i18n/I18nProvider';
 
-const FLAG_SRC = '/images/flag.svg';
+const INTRO_AUDIO_SRC = '/audio/acms_intro.mp3';
+const LOGO_SRC = '/images/emblem.png';
 
-const LABELS = {
-  fa: { skip: 'رد کردن', mute: 'بی‌صدا', unmute: 'پخش صدا', start: 'شروع', region: 'پیام خوش‌آمدگویی', lang: 'دری' },
-  ps: { skip: 'پریښودل', mute: 'غږ بند', unmute: 'غږ پیل', start: 'پیل', region: 'ښه راغلاست پیغام', lang: 'پښتو' },
-  en: { skip: 'Skip intro', mute: 'Mute', unmute: 'Unmute', start: 'Start', region: 'Welcome message', lang: 'English' },
-} as const;
+type PlaybackState = 'ready' | 'loading' | 'playing' | 'paused' | 'ended' | 'error';
 
-type Visual = 'webgl' | 'static';
-
-export default function WelcomeIntro({ onFinish }: { onFinish?: (why: IntroEnd) => void }) {
+export default function WelcomeIntro({ onFinish }: { onFinish?: (why: 'completed' | 'skipped') => void }) {
+  const { t, lang, dir } = useI18n();
   const [gone, setGone] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [st, setSt] = useState<IntroState>({
-    phase: 'idle', index: 0, step: INTRO_STEPS[0], audio: 'pending', muted: false, progress: 0,
-  });
-  const [visual, setVisual] = useState<Visual>('static');
-  const [flagReady, setFlagReady] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const ctrl = useRef<IntroController | null>(null);
-  const startRef = useRef<HTMLButtonElement>(null);
-  const skipRef = useRef<HTMLButtonElement>(null);
-  const quranAudio = useRef<HTMLAudioElement | null>(null);
-  const [quranPlaying, setQuranPlaying] = useState(false);
-  const QURAN_AUDIO_URL = 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/671.mp3';
+  const [playback, setPlayback] = useState<PlaybackState>('ready');
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [audioError, setAudioError] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const detachRef = useRef<(() => void) | null>(null);
+  const playBtnRef = useRef<HTMLButtonElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    const audio = new Audio(QURAN_AUDIO_URL); audio.preload = 'none'; quranAudio.current = audio;
-    const ended = () => setQuranPlaying(false); const failed = () => setQuranPlaying(false);
-    audio.addEventListener('ended', ended); audio.addEventListener('error', failed);
-    return () => { audio.pause(); audio.removeAttribute('src'); audio.load(); audio.removeEventListener('ended', ended); audio.removeEventListener('error', failed); quranAudio.current = null; };
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+  }, []);
+  const cancelRAF = useCallback(() => {
+    if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
   }, []);
 
-  const toggleQuran = useCallback(async () => {
-    const audio = quranAudio.current; if (!audio) return;
-    if (!audio.paused) { audio.pause(); setQuranPlaying(false); return; }
-    try { await audio.play(); setQuranPlaying(true); } catch { setQuranPlaying(false); }
-  }, []);
-
-  const finish = useCallback((why: IntroEnd) => {
+  const finish = useCallback((why: 'completed' | 'skipped') => {
     try { sessionStorage.setItem(INTRO_SESSION_KEY, '1'); } catch { /* storage may be unavailable */ }
-    quranAudio.current?.pause(); setQuranPlaying(false);
+    clearTimer();
+    cancelRAF();
+    audioRef.current?.pause();
     setClosing(true);
-    setTimeout(() => setGone(true), 700);
+    window.setTimeout(() => setGone(true), 500);
     onFinish?.(why);
-  }, [onFinish]);
+  }, [onFinish, clearTimer, cancelRAF]);
 
-  // Already seen in this browser session (e.g. page refresh): go straight to the normal entry page.
+  // Already seen this session: skip directly to welcome.
   useEffect(() => {
-    try { if (sessionStorage.getItem(INTRO_SESSION_KEY)) setGone(true); } catch { /* noop */ }
-  }, []);
+    let seen = false;
+    try { seen = !!sessionStorage.getItem(INTRO_SESSION_KEY); } catch { /* storage may be unavailable */ }
+    if (seen) { finish('skipped'); return; }
+    playBtnRef.current?.focus();
+  }, [finish]);
 
-  // Sequence controller
+  // Escape skips the intro at any time.
   useEffect(() => {
     if (gone) return;
-    try { if (sessionStorage.getItem(INTRO_SESSION_KEY)) return; } catch { /* noop */ }
-    // Preload all three audio files (browser cache serves the controller's per-step elements).
-    const warm = INTRO_STEPS.map((s) => { try { const a = new Audio(); a.preload = 'auto'; a.src = s.audio; a.load(); return a; } catch { return null; } });
-    const c = new IntroController(
-      INTRO_STEPS,
-      {
-        createAudio: (src) => new Audio(src),
-        setTimer: (fn, ms) => window.setTimeout(fn, ms),
-        clearTimer: (h) => window.clearTimeout(h as number),
-      },
-      setSt,
-      finish,
-    );
-    ctrl.current = c;
-    c.start();
-    return () => {
-      c.destroy(); ctrl.current = null;
-      warm.forEach((a) => { if (a) { try { a.removeAttribute('src'); a.load(); } catch { /* noop */ } } });
-    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') finish('skipped'); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [gone, finish]);
 
-  // Flag renderer: WebGL when available and motion is allowed; otherwise a static image.
-  useEffect(() => {
-    if (gone) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || !webglSupported() || !canvasRef.current) { setVisual('static'); return; }
-    const small = Math.min(window.innerWidth, window.innerHeight) < 700 || (navigator.hardwareConcurrency || 4) <= 4;
-    const gl: FlagGL | null = startFlagGL({
-      canvas: canvasRef.current, textureUrl: FLAG_SRC, lowPower: small,
-      getBand: () => {
-        const c = canvasRef.current, g = stageRef.current; if (!c || !g) return null;
-        const cr = c.getBoundingClientRect(), gr = g.getBoundingClientRect();
-        return { top: gr.top - cr.top, bottom: gr.bottom - cr.top };
-      },
-      onReady: () => { setVisual('webgl'); setFlagReady(true); },
-      onFail: () => { setVisual('static'); },
-    });
-    if (!gl) { setVisual('static'); return; }
-    return () => gl.destroy();
-  }, [gone]);
+  // Cleanup on unmount: stop audio, remove listeners, cancel timers/RAF.
+  useEffect(() => () => {
+    clearTimer();
+    cancelRAF();
+    detachRef.current?.(); detachRef.current = null;
+    audioRef.current?.pause(); audioRef.current = null;
+  }, [clearTimer, cancelRAF]);
 
-  // Keyboard: Escape skips; focus the Start button when autoplay is blocked.
+  // Keep volume/muted in sync with the audio element.
   useEffect(() => {
-    if (gone) return;
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') ctrl.current?.skip(); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [gone]);
-  useEffect(() => { if (st.phase === 'blocked') startRef.current?.focus(); }, [st.phase]);
+    const a = audioRef.current;
+    if (!a) return;
+    a.volume = volume;
+    a.muted = muted;
+  }, [volume, muted]);
 
-  // Autoplay with sound is first attempted immediately. Browsers may refuse it until the visitor has interacted
-  // with the page; in that case the first tap / click / key press ANYWHERE starts the voice (no need to find the button).
+  const ensureAudio = useCallback((): HTMLAudioElement | null => {
+    if (audioRef.current) return audioRef.current;
+    try {
+      const a = new Audio(INTRO_AUDIO_SRC);
+      a.preload = 'metadata';
+      a.volume = volume;
+      a.muted = muted;
+
+      const onTimeUpdate = () => {
+        setCurrentTime(a.currentTime);
+        if (isFinite(a.duration) && a.duration > 0) {
+          setDuration(a.duration);
+          setProgress(Math.min(1, a.currentTime / a.duration));
+        }
+      };
+      const onLoadedMetadata = () => {
+        setDuration(a.duration);
+        setLoading(false);
+        if (isFinite(a.duration) && a.duration > 0) setProgress(Math.min(1, a.currentTime / a.duration));
+      };
+      const onLoadedData = () => { setLoading(false); };
+      const onEnded = () => {
+        setPlayback('ended');
+        setProgress(1);
+        cancelRAF();
+      };
+      const onError = () => {
+        setPlayback('error');
+        setAudioError(true);
+        setLoading(false);
+      };
+      const onPlay = () => { setPlayback('playing'); setLoading(false); };
+      const onPause = () => { setPlayback('paused'); cancelRAF(); };
+      const onWaiting = () => { setLoading(true); };
+      const onCanPlay = () => { setLoading(false); };
+
+      a.addEventListener('timeupdate', onTimeUpdate);
+      a.addEventListener('loadedmetadata', onLoadedMetadata);
+      a.addEventListener('loadeddata', onLoadedData);
+      a.addEventListener('ended', onEnded);
+      a.addEventListener('error', onError);
+      a.addEventListener('play', onPlay);
+      a.addEventListener('pause', onPause);
+      a.addEventListener('waiting', onWaiting);
+      a.addEventListener('canplay', onCanPlay);
+
+      detachRef.current = () => {
+        a.removeEventListener('timeupdate', onTimeUpdate);
+        a.removeEventListener('loadedmetadata', onLoadedMetadata);
+        a.removeEventListener('loadeddata', onLoadedData);
+        a.removeEventListener('ended', onEnded);
+        a.removeEventListener('error', onError);
+        a.removeEventListener('play', onPlay);
+        a.removeEventListener('pause', onPause);
+        a.removeEventListener('waiting', onWaiting);
+        a.removeEventListener('canplay', onCanPlay);
+      };
+      audioRef.current = a;
+      return a;
+    } catch { setAudioError(true); return null; }
+  }, [volume, muted, cancelRAF]);
+
+  const formatTime = (sec: number) => {
+    if (!isFinite(sec) || sec < 0) return '--:--';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const togglePlay = useCallback(async () => {
+    const a = ensureAudio();
+    if (!a) return;
+    clearTimer();
+    if (playback === 'playing') { a.pause(); return; }
+    try {
+      await a.play();
+    } catch { setPlayback('error'); setAudioError(true); }
+  }, [ensureAudio, playback, clearTimer]);
+
+  const replay = useCallback(() => {
+    const a = ensureAudio();
+    if (!a) return;
+    clearTimer();
+    cancelRAF();
+    a.currentTime = 0;
+    setCurrentTime(0);
+    setProgress(0);
+    setPlayback('ready');
+    setAudioError(false);
+    void a.play();
+  }, [ensureAudio, clearTimer, cancelRAF]);
+
+  const seek = (value: number) => {
+    const a = audioRef.current;
+    if (!a || !isFinite(a.duration) || a.duration <= 0) return;
+    a.currentTime = value * a.duration;
+    setCurrentTime(a.currentTime);
+    setProgress(value);
+  };
+
+  // RAF loop for smooth progress bar during playback.
   useEffect(() => {
-    if (st.phase !== 'blocked') return;
-    const go = (e: Event) => {
-      if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.key === 'Tab')) return;
-      const el = e.target instanceof Element ? e.target.closest('button') : null;
-      if (el && !el.classList.contains('wiStart')) return; // Mute / Skip keep their own meaning
-      ctrl.current?.start();
+    if (playback !== 'playing') return;
+    const step = () => {
+      const a = audioRef.current;
+      if (a && playback === 'playing') {
+        setCurrentTime(a.currentTime);
+        if (isFinite(a.duration) && a.duration > 0) setProgress(Math.min(1, a.currentTime / a.duration));
+        rafRef.current = requestAnimationFrame(step);
+      }
     };
-    const evs = ['pointerdown', 'touchend', 'keydown'] as const;
-    evs.forEach((n) => window.addEventListener(n, go, { once: true, passive: true }));
-    return () => evs.forEach((n) => window.removeEventListener(n, go));
-  }, [st.phase]);
+    rafRef.current = requestAnimationFrame(step);
+    return () => cancelRAF();
+  }, [playback, cancelRAF]);
 
   if (gone) return null;
 
-  const L = LABELS[st.step.lang];
-  const blocked = st.phase === 'blocked';
-  const leaving = st.phase === 'leaving' || st.phase === 'done';
+  const isRTL = dir === 'rtl';
+  const verseAr = 'وَإِذَا حُيِّيتُم بِتَحِيَّةٍ فَحَيُّوا بِأَحْسَنَ مِنْهَا أَوْ رُدُّوهَا ۗ إِنَّ اللَّهَ كَانَ عَلَىٰ كُلِّ شَيْءٍ حَسِيبًا';
 
   return (
-    <div className={'wi' + (closing ? ' wiOut' : '')} role="dialog" aria-modal="true" aria-label={LABELS.fa.region + ' / ' + LABELS.en.region}>
-      <div className="wiSky" aria-hidden="true" />
-      <div className="wiGlow" aria-hidden="true" />
-      <canvas ref={canvasRef} className={'wiCanvas' + (visual === 'webgl' && flagReady ? ' on' : '')} aria-hidden="true" />
-      <div className="wiShade" aria-hidden="true" />
+    <div className="premiumIntro" dir={dir} lang={lang}>
+      <div className="premiumIntroBg" />
 
-      <div className="wiTop">
-        <Image src="/images/emblem.png" alt="" width={44} height={44} className="wiEmblem" />
-        <span className="wiBrand">ACMS</span>
-      </div>
+      <main className="premiumIntroMain">
+        {/* 1. Animated Flag */}
+        <section className="flagSection" aria-label="پرچم افغانستان">
+          <WavingFlag width={360} src="/images/flag.svg" strength={1} />
+        </section>
 
-      <figure className="wiVerse" aria-label={WELCOME_VERSE.ref.fa}>
-        <blockquote className="wiAyah" lang="ar" dir="rtl">{'\uFD3F'}{WELCOME_VERSE.ar}{'\uFD3E'}</blockquote>
-        <figcaption key={st.step.lang} className="wiAyahTr" lang={st.step.htmlLang} dir={st.step.dir}>
-          <span>{WELCOME_VERSE.tr[st.step.lang]}</span>
-          <small>{WELCOME_VERSE.ref[st.step.lang]}</small>
-        </figcaption>
-      </figure>
-
-      <div ref={stageRef} className="wiStage" aria-hidden="true">
-        {visual === 'static' && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="wiStatic" src={FLAG_SRC} alt="" aria-hidden="true" />
-        )}
-      </div>
-
-      <div className="wiBody">
-        <div
-          key={st.step.lang}
-          className={'wiText' + (leaving ? ' wiLeave' : '')}
-          lang={st.step.htmlLang}
-          dir={st.step.dir}
-          role="region"
-          aria-label={L.region}
-          aria-live="polite"
-          data-lang={st.step.lang}
-        >
-          <h2 className="wiHead">{st.step.heading}</h2>
-          <p className="wiMsg">{st.step.message}</p>
-        </div>
-      </div>
-
-      <div className="wiFoot">
-        {blocked && (
-          <button ref={startRef} type="button" className="wiStart" onClick={() => ctrl.current?.start()}>
-            شروع / Start
-          </button>
-        )}
-        {blocked && <p className="wiNote" lang="en" dir="ltr">Tap anywhere to start the voice · برای پخش صدا هر جا را لمس کنید</p>}
-        <div className="wiMeta">
-          <div className="wiDots" aria-hidden="true">
-            {INTRO_STEPS.map((s, i) => <i key={s.lang} className={i === st.index ? 'on' : i < st.index ? 'past' : ''} />)}
+        {/* 2. Official ACMS Logo */}
+        {/* 3. ACMS System Title */}
+        <section className="brandSection">
+          <Image src={LOGO_SRC} alt="ACMS" width={96} height={96} className="logoImg" priority />
+          <div className="brandText">
+            <div className="brandName">ACMS</div>
+            <div className="brandSub">Afghanistan Consular Management System</div>
+            <div className="brandDari">سامانه مدیریت خدمات کنسولی افغانستان</div>
           </div>
-          <div className="wiBar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(st.progress * 100)} aria-label="progress">
-            <i style={{ width: Math.round(st.progress * 100) + '%' }} />
+        </section>
+
+        {/* 4. Quranic Verse (Surah An-Nisa, Ayah 86) */}
+        <section className="quranSection" aria-label="آیه قرآنی">
+          <blockquote className="quranAyah" lang="ar" dir="rtl">{verseAr}</blockquote>
+          <div className="quranMeta">
+            <span className="quranRefEn">Surah An-Nisa – Ayah 86</span>
+            <span className="quranRefFa">سورهٔ نساء، آیهٔ ۸۶</span>
           </div>
-        </div>
-        <button type="button" className="wiQuranBtn" onClick={toggleQuran} aria-pressed={quranPlaying}>{quranPlaying ? 'توقف تلاوت قرآن' : 'پخش تلاوت قرآن · المائده ۵:۲'}</button>
-        <div className="wiCtl">
-          <button type="button" className="wiBtn" aria-pressed={st.muted} onClick={() => ctrl.current?.setMuted(!st.muted)}>
-            {st.muted ? L.unmute : L.mute}
+        </section>
+
+        {/* 5. Introduction Message */}
+        <section className="introMessage" aria-label="معرفی سامانه">
+          <h2 className="introHeading">معرفی سامانه ACMS</h2>
+          <p className="introSub">سامانه مدیریت خدمات کنسولی افغانستان</p>
+        </section>
+
+        {/* 6. Audio Player */}
+        <section className="audioSection" aria-label="پلیر صوتی">
+          <div className="audioPlayer">
+            <div className="audioHeader">
+              <span className="audioTitle">معرفی سامانه ACMS</span>
+              {loading && <span className="audioStatus">{t('بارگذاری...')}</span>}
+              {audioError && <span className="audioStatus error">{t('خطا در بارگذاری فایل صوتی')}</span>}
+            </div>
+
+            <div className="audioControls">
+              {!audioError && !loading ? (
+                <div className="audioRow1">
+                  <button
+                    ref={playBtnRef}
+                    type="button"
+                    className={`audioBtn audioPlay ${playback === 'playing' ? 'playing' : ''}`}
+                    aria-pressed={playback === 'playing'}
+                    onClick={() => { void togglePlay(); }}
+                  >
+                    {playback === 'playing' ? '⏸' : '▶'}
+                  </button>
+                  <button type="button" className="audioBtn audioReplay" onClick={() => replay()} title={t('بازپخش')}>
+                    ↻
+                  </button>
+                </div>
+              ) : null}
+
+              <div className="audioProgressWrap">
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={progress}
+                  onChange={e => seek(parseFloat(e.target.value))}
+                  className="audioProgressBar"
+                  disabled={!isFinite(duration) || duration <= 0 || audioError || loading}
+                  title={t('پیشرفت')}
+                />
+                <div className="audioTimes">
+                  <span className="currentTime">{formatTime(currentTime)}</span>
+                  <span className="separator">/</span>
+                  <span className="totalDuration">{isFinite(duration) && duration > 0 ? formatTime(duration) : '--:--'}</span>
+                </div>
+              </div>
+
+              <div className="audioRow2">
+                <button type="button" className="audioBtn audioMute" aria-pressed={muted} onClick={() => setMuted(!muted)} title={muted ? t('واصدا') : t('خاموش')}>
+                  {muted ? '🔇' : '🔊'}
+                </button>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.1"
+                  value={volume}
+                  onChange={e => setVolume(parseFloat(e.target.value))}
+                  className="audioVolumeBar"
+                  title={t('صدا')}
+                />
+              </div>
+            </div>
+
+            {audioError && (
+              <div className="audioError">
+                {t('فایل صوتی در دسترس نیست. متن معرفی در دسترس است.')}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 7. Continue / Skip */}
+        <section className="navSection">
+          <button type="button" className="navBtn navContinue" onClick={() => finish('completed')}>
+            ادامه / Continue
           </button>
-          <button ref={skipRef} type="button" className="wiBtn" onClick={() => ctrl.current?.skip()}>
-            {L.skip}
+          <button type="button" className="navBtn navSkip" onClick={() => finish('skipped')}>
+            رد کردن / Skip
           </button>
-        </div>
-        {st.audio === 'failed' && <p className="wiNote" lang="en" dir="ltr">Audio unavailable. Showing text only.</p>}
-      </div>
+        </section>
+      </main>
     </div>
   );
 }

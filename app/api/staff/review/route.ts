@@ -11,12 +11,14 @@ export async function GET(req:NextRequest){
   const a=await actor();if(!a||!canReviewBiometricEvidence(a))return forbidden();
   const status=req.nextUrl.searchParams.get('status')??'PENDING';
   if(!['PENDING','APPROVED','REJECTED'].includes(status))return NextResponse.json({error:'स्थितی نامعتبر است.'},{status:400});
-  const limit=Math.min(Number(req.nextUrl.searchParams.get('limit')??'50'),200);
+  const rawLimit=Number(req.nextUrl.searchParams.get('limit')??'50');
+  const limit=Number.isFinite(rawLimit)&&rawLimit>0?Math.min(Math.floor(rawLimit),200):50;
 
   const where:any={faceReviewStatus:status};
   if(a.role!=='SUPER_ADMIN'){
     if(!a.consulateId)return forbidden();
-    where.consulateId=a.consulateId;
+    // شهروند تازه‌ثبت‌نام‌شده consulateId ندارد؛ صف هویتی او صف مرکزی است و باید برای مدیر کنسولی هم دیده شود.
+    where.OR=[{consulateId:a.consulateId},{consulateId:null}];
   }
 
   const users=await db.user.findMany({
@@ -37,10 +39,13 @@ export async function GET(req:NextRequest){
     select:{id:true,userId:true,riskScore:true,reviewStatus:true,createdAt:true},
     orderBy:{createdAt:'desc'}
   });
-  const byUserId=new Map<string,any>();for(const e of evidenceByUser){if(!e.userId)continue;if(!byUserId.has(e.userId)||e.createdAt>byUserId.get(e.userId).createdAt)byUserId.set(e.userId,e);}
+  const byUserId=new Map<string,any>();
+  // مدرکِ قابل‌تصمیم (PENDING) بر مدرکِ قبلاً تصمیم‌گرفته مقدم است؛ ESCALATE/RECAPTURE مدرک قبلی را DONE می‌کند.
+  const better=(e:any,cur:any)=>!cur||((e.reviewStatus==='PENDING')!==(cur.reviewStatus==='PENDING')?e.reviewStatus==='PENDING':e.createdAt>cur.createdAt);
+  for(const e of evidenceByUser){if(!e.userId)continue;if(better(e,byUserId.get(e.userId)))byUserId.set(e.userId,e);}
 
   const reviews=users.map(u=>{const e=byUserId.get(u.id);return{
-    reviewId:e?.id??undefined,userId:u.id,username:u.username,fullName:u.fullName,
+    reviewId:e?.reviewStatus==='PENDING'?e.id:undefined,decidable:e?.reviewStatus==='PENDING',userId:u.id,username:u.username,fullName:u.fullName,
     nationality:u.applicantProfile?.nationality??undefined,docType:u.applicantProfile?.identityDocumentType??undefined,
     faceReviewStatus:u.faceReviewStatus,faceReviewAt:u.faceReviewAt,faceReviewReason:u.faceReviewReason??undefined,
     riskScore:e?.riskScore??undefined,reviewStatus:e?.reviewStatus??undefined,createdAt:e?.createdAt??u.createdAt,

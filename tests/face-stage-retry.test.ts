@@ -45,3 +45,26 @@ test('امنیت: سقف تعداد خطای قابل‌اصلاح (SOFT_MAX) ه
  let now=await faceOk(s,row,rnd);let last:any;
  for(let i=0;i<8;i++){const b=yawPayload(steps,rnd,true);now+=b.ms+400;last=await runStage(s,row.id,'YAW',b.p,ctxOf(now,TPL,rnd))}
  assert.equal(last.soft,false);assert.ok(s.rows.get(row.id)!.attempts>=1&&s.rows.get(row.id)!.attempts<=FACE_MAX_ATTEMPTS)});
+
+async function faceStage(s:MemStore,row:Row,rnd:()=>number,descriptors:number[][],template:number[]){
+ const f=headFrames([],{rnd,lead:14});const now=T0+f.clientMs+400;
+ return runStage(s,row.id,'FACE',{consent:true,frames:f.frames.map(toRow),descriptors,camera:cam,multiFace:0,clientMs:f.clientMs},ctxOf(now,template,rnd))}
+
+test('خطای فنی الگوی چهره (BAD_TEMPLATE) ← PROCESSING_ERROR نرم است، تلاش نمی‌سوزاند و «عدم تطابق» نیست',async()=>{
+ const rnd=prng(21),s=new MemStore(),row=s.create('LOGIN',T0,rnd);
+ const r:any=await faceStage(s,row,rnd,desc(3,0),Array(128).fill(0));
+ assert.equal(r.ok,false);assert.equal(r.code,'PROCESSING_ERROR');assert.equal(r.soft,true);
+ assert.equal(s.rows.get(row.id)!.attempts,0,'نباید تلاشی سوخته شود')});
+
+test('نمونه‌های ناهمگون (INCONSISTENT) ← خطای کیفیت نرم است، نه رد هویت',async()=>{
+ const rnd=prng(22),s=new MemStore(),row=s.create('LOGIN',T0,rnd);const other=person(9);
+ const mixed=[sample(TPL,0),sample(other,1),sample(TPL,2)];
+ const r:any=await faceStage(s,row,rnd,mixed,TPL);
+ assert.equal(r.ok,false);assert.equal(r.code,'FACE_INCONSISTENT');assert.equal(r.soft,true);
+ assert.equal(s.rows.get(row.id)!.attempts,0)});
+
+test('فرد دیگر (NO_MATCH واقعی) ← FACE_MISMATCH سخت است و تلاش را می‌سوزاند',async()=>{
+ const rnd=prng(23),s=new MemStore(),row=s.create('LOGIN',T0,rnd);const other=person(9);
+ const r:any=await faceStage(s,row,rnd,Array.from({length:3},(_,i)=>sample(other,100+i)),TPL);
+ assert.equal(r.ok,false);assert.equal(r.code,'FACE_MISMATCH');assert.equal(r.soft,false);
+ assert.ok(s.rows.get(row.id)!.attempts>=1,'باید یک تلاش سوخته شود')});

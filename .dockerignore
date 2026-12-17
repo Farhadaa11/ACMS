@@ -21,3 +21,18 @@ test-results
 *.zip
 *.tar
 *.tar.gz
+# Production image does not need these (keeps build context small and avoids copying
+# nested legacy archives / local databases into any build stage):
+New folder/
+android-app/
+tests/
+docs/
+reports/
+tools/
+core-engines/
+integration-staging/
+.kilo/
+*.db
+**/*.db
+*.sqlite
+**/*.sqlite

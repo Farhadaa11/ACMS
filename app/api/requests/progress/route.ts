@@ -25,10 +25,10 @@ export async function GET(req:NextRequest){
  const prog=buildProgress({status:full.status,paymentStatus:full.paymentStatus,invoiceIssued:full.invoices.length>0,docsMissingForCitizen:missing.length,receiptUploaded:!!receipt,
   departmentTitle:dept,assigneeName:await nameOf(full.assignments[0]?.assigneeId),financeApproverName:finName,managerName:await nameOf(full.approvals[0]?.decidedById),archived:!!full.archive,issued:!!full.issuance});
  // PDFهای قابل مشاهده برای این کاربر (مالی: فرم/فاکتور/رسید؛ شهروند: همه‌ی مدارک خودش). سند صادرشده فقط پس از صدور.
- const pdfs:{key:string;label:string;href:string}[]=[{key:'form',label:'فرم درخواست و مدارک ضمیمه',href:'/api/requests/form?id='+full.id}];
+ const pdfs:{key:string;label:string;href:string}[]=(s.role==='FINANCE'?[]:[{key:'form',label:'فرم درخواست و مدارک ضمیمه',href:'/api/requests/form?id='+full.id}]);
  if(full.invoices.length)pdfs.push({key:'invoice',label:'فاکتور '+full.invoices[0].number,href:'/api/requests/form?part=invoice&id='+full.id});
  if(receipt&&receipt.scan!=='INFECTED'&&categoryVisibleTo(s.role,'PAYMENT_RECEIPT'))pdfs.push({key:'receipt',label:'رسید پرداخت',href:'/api/documents/'+receipt.id+'?view=1'});
  if(full.issuance?.fileDocumentId&&full.status!=='REJECTED'&&s.role!=='FINANCE')pdfs.push({key:'issued',label:'سند صادرشده',href:'/api/documents/'+full.issuance.fileDocumentId+'?view=1'});
  return NextResponse.json({trackingCode:full.trackingCode,serviceTitle:full.service.title,status:full.status,paymentStatus:full.paymentStatus,...prog,
-  missingDocs:missing.map(m=>({category:m.category,label:m.label,state:m.state})),canProceedToPayment:missing.length===0,pdfs,
+  missingDocs:missing.filter(m=>categoryVisibleTo(s.role,m.category)).map(m=>({category:m.category,label:m.label,state:m.state})),canProceedToPayment:missing.length===0,pdfs,
   events:full.events.slice().reverse().map(event=>({status:event.status,createdAt:event.createdAt.toISOString()}))},{headers:{'Cache-Control':'private, no-store'}})}

@@ -12,6 +12,7 @@ import {recordSecurityEvent} from '@/lib/security-events';
 import {extractPaymentReceiptText} from '@/lib/identity/ocr';
 import {checklist,citizenMissing} from '@/lib/service-docs-core';import {invoiceAmountRial} from '@/lib/consular-fees-core';
 import {compareReceiptOcr,normalizeReceiptTrace} from '@/lib/payment-receipt-ocr-core';
+import {reconcileReceipt} from '@/lib/identity/document-compare';
 import {isPaidBeforeInvoice} from '@/lib/manual-payment-core';
 
 export const runtime='nodejs';
@@ -75,11 +76,15 @@ export async function POST(req:NextRequest){
   const firstInvoice=await db.invoice.findFirst({where:{requestId:r.id},orderBy:{issuedAt:'asc'},select:{issuedAt:true}});
   if(firstInvoice&&isPaidBeforeInvoice(submittedPaidAt,firstInvoice.issuedAt))return err('تاریخ پرداخت پیش از صدور فاکتور این پرونده است؛ رسید مربوط به همین فاکتور نیست.',409,'RECEIPT_BEFORE_INVOICE');
 
-  const bytes=up.bytes;
-  const receiptOcr=await extractPaymentReceiptText(bytes,up.mime);
+   const bytes=up.bytes;
+   // پیش‌بررسی رسید تکراری پیش از OCR/ذخیرهٔ فایل؛ تصمیم نهایی همچنان قید @unique دیتابیس است.
+   if(await db.payment.findFirst({where:{bankTraceNumber:canonicalTrace},select:{id:true}})){await recordSecurityEvent('DUPLICATE_RECEIPT',{req,userId:s.id,path:'/api/pay/manual',detail:'bank-trace-reuse-precheck'});return err('این شمارهٔ پیگیری بانکی قبلاً ثبت شده است؛ رسید تکراری پذیرفته نمی‌شود.',409,'DUPLICATE_RECEIPT')}
+   const receiptOcr=await extractPaymentReceiptText(bytes,up.mime);
   const receiptChecks=compareReceiptOcr({ocrDate:receiptOcr.data.paymentDate,submittedDate:parsed.data.paidAt,ocrAmount:receiptOcr.data.amount,ocrAmountCurrency:receiptOcr.data.amountCurrency,expectedAmountRial:amountRial,ocrTrace:receiptOcr.data.traceNumber,submittedTrace:canonicalTrace,ocrBank:receiptOcr.data.bankName,submittedBank:parsed.data.bankName});
-  const {receiptDateMatch,receiptAmountMatch,receiptTraceMatch,receiptBankMatch}=receiptChecks;
-  const receiptOcrAudit={...receiptOcr.data,...receiptChecks};
+   const {receiptDateMatch,receiptAmountMatch,receiptTraceMatch,receiptBankMatch}=receiptChecks;
+   // تطبیق نهایی رسید (OCR هرگز به‌تنهایی VERIFIED نمی‌دهد؛ بهترین نتیجه PENDING_BANK_CONFIRMATION است).
+   const reconciliation=reconcileReceipt({ocrStatus:receiptOcr.status,dateMatch:receiptDateMatch,amountMatch:receiptAmountMatch,traceMatch:receiptTraceMatch,bankMatch:receiptBankMatch,duplicateTrace:false});
+   const receiptOcrAudit={...receiptOcr.data,...receiptChecks,reconciliation:reconciliation.result,fields:receiptOcr.fields,readability:receiptOcr.readability,engine:receiptOcr.engine,engineVersion:receiptOcr.engineVersion};
   const name=(file.name||'receipt').replace(/[\\/\0]/g,'_').slice(0,120);
   stored=await saveEncrypted(bytes);
   const doc=await db.document.create({data:{requestId:r.id,category:'PAYMENT_RECEIPT',version:(await db.document.count({where:{requestId:r.id,category:'PAYMENT_RECEIPT'}}))+1,originalName:name,storedName:stored,mimeType:up.mime,size:bytes.length,sha256:sha(bytes),scan:up.scan,uploadedById:s.id}});
@@ -94,7 +99,7 @@ export async function POST(req:NextRequest){
     await writeAuditTx(tx,s.id,'BANK_RECEIPT_SUBMITTED',created.reference,JSON.stringify({invoice:inv.number,amount:created.amount,receiptRef:created.bankTraceNumber,bank:parsed.data.bankName,documentId:doc.id}));
     return created;
    });
-   return NextResponse.json({ok:true,reference:payment.reference,status:payment.status,invoice:inv.number,amount:payment.amount,amountRial:payment.amount,currency:payment.currency,receiptOcrStatus:payment.receiptOcrStatus,receiptDateMatch:payment.receiptDateMatch,receiptAmountMatch:payment.receiptAmountMatch,receiptTraceMatch:payment.receiptTraceMatch,receiptBankMatch:payment.receiptBankMatch},{status:201});
+    return NextResponse.json({ok:true,reference:payment.reference,status:payment.status,invoice:inv.number,amount:payment.amount,amountRial:payment.amount,currency:payment.currency,receiptOcrStatus:payment.receiptOcrStatus,receiptDateMatch:payment.receiptDateMatch,receiptAmountMatch:payment.receiptAmountMatch,receiptTraceMatch:payment.receiptTraceMatch,receiptBankMatch:payment.receiptBankMatch,reconciliation:reconciliation.result,messageFa:reconciliation.messageFa},{status:201});
   }catch(e){await db.document.delete({where:{id:doc.id}}).catch(()=>{});throw e}
  }catch(e:any){
   if(stored)await removeStored(stored).catch(()=>{});

@@ -4,7 +4,7 @@
 import { db } from '@/lib/db';
 import { audit } from '@/lib/auth';
 import { runFinal, STAGES } from '@/lib/face/challenge-session';
-import { prismaStore, ctxFor } from '@/lib/face/session-store';
+import { prismaStore, ctxFor, saveEvidence } from '@/lib/face/session-store';
 import { loadTemplate, loadGallery } from '@/lib/face/store';
 import { friendly } from '@/lib/face/http';
 import type { LoginDeps, Out } from './login-core';
@@ -58,6 +58,8 @@ export async function handleFaceComplete(d: LoginDeps, r: Req): Promise<Out> {
 
   if (result.outcome === 'REVIEW') {
     await audit(user.id, 'MOBILE_FACE_REVIEW', undefined, `risk=${result.risk.toFixed(2)}`).catch(() => undefined);
+    // بدون ذخیرهٔ شواهد، صف بررسی کارمند فاقد reviewId قابل‌تصمیم می‌ماند (هم‌مسیر وب).
+    await saveEvidence(result.row, result.report, { userId: user.id });
     await db.user.update({
       where: { id: user.id },
       data: { faceReviewStatus: 'PENDING', faceReviewAt: new Date(), faceReviewReason: 'REVIEW' },

@@ -5,9 +5,13 @@ import { db as prisma } from "@/lib/db";
 const CHALLENGE_TTL_MS = 3 * 60 * 1000;
 
 function rpConfig() {
-  const rpID = process.env.WEBAUTHN_RP_ID || "localhost";
+  // Production derives RP ID/origin from APP_URL (validated HTTPS) instead of silently using localhost.
+  const appUrl = process.env.APP_URL || "";
+  let appHostname = "";
+  try { appHostname = appUrl ? new URL(appUrl).hostname : ""; } catch { appHostname = ""; }
+  const rpID = process.env.WEBAUTHN_RP_ID || appHostname || "localhost";
   const rpName = process.env.WEBAUTHN_RP_NAME || "ACMS";
-  const origin = process.env.WEBAUTHN_ORIGIN || "http://localhost:3000";
+  const origin = process.env.WEBAUTHN_ORIGIN || appUrl || "http://localhost:3000";
   return { rpID, rpName, origin };
 }
 

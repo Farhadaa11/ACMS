@@ -2,19 +2,31 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAccount } from '../../src/lib/state/queries';
 import { ACMSApiError, toApiError } from '../../src/lib/api/client';
-import { updateMyProfile, type ProfileUpdate } from '../../src/lib/api/account';
+import { updateMyProfile } from '../../src/lib/api/account';
 import { useLang } from '../../src/lib/i18n/LanguageProvider';
 import { ACMSButton } from '../../src/ui/ACMSButton';
 import { Screen } from '../../src/ui/Screen';
 import { color, radius, type, branding } from '../../src/ui/theme';
 import { Emblem } from '../../src/components/branding';
 
-type Form = Omit<ProfileUpdate, 'expectedUpdatedAt'>;
+type Form = {
+  fullName: string; phone: string; fatherName: string; grandfatherName: string; placeOfBirth: string;
+  secondaryPhone: string; dateOfBirth: string; gender: string; nationality: string;
+  residenceCountry: string; residenceCity: string; address: string; addressProvince: string;
+  addressDistrict: string; addressNeighborhood: string; addressStreet: string; addressAlley: string;
+  addressHouseNumber: string; deliveryInstructions: string; deliveryAddress: string;
+  deliveryRecipientName: string; deliveryRecipientPhone: string; postalCode: string;
+  identityDocumentType: string; identityDocumentNumber: string;
+};
 type Field = { key: keyof Form; label: string; keyboardType?: 'default' | 'phone-pad' | 'numeric'; ltr?: boolean };
 
 const emptyForm: Form = {
-  fullName: '', phone: '', fatherName: '', dateOfBirth: '', gender: '', nationality: '',
-  residenceCountry: '', residenceCity: '', address: '', postalCode: '',
+  fullName: '', phone: '', fatherName: '', grandfatherName: '', placeOfBirth: '',
+  secondaryPhone: '', dateOfBirth: '', gender: '', nationality: '',
+  residenceCountry: '', residenceCity: '', address: '', addressProvince: '',
+  addressDistrict: '', addressNeighborhood: '', addressStreet: '', addressAlley: '',
+  addressHouseNumber: '', deliveryInstructions: '', deliveryAddress: '',
+  deliveryRecipientName: '', deliveryRecipientPhone: '', postalCode: '',
   identityDocumentType: '', identityDocumentNumber: '',
 };
 
@@ -29,6 +41,11 @@ const copy = {
     gender: 'جنسیت', nationality: 'تابعیت', residenceCountry: 'کشور محل اقامت',
     residenceCity: 'شهر محل اقامت', address: 'نشانی', postalCode: 'کد پستی',
     identityDocumentType: 'نوع مدرک هویتی', identityDocumentNumber: 'شماره مدرک هویتی',
+    grandfatherName: 'نام پدرکلان', placeOfBirth: 'محل تولد', secondaryPhone: 'شماره تماس دوم',
+    addressProvince: 'استان', addressDistrict: 'ناحیه / ولسوالی', addressNeighborhood: 'محله',
+    addressStreet: 'خیابان', addressAlley: 'کوچه', addressHouseNumber: 'شماره خانه / ساختمان',
+    deliveryInstructions: 'دستورالعمل تحویل', deliveryAddress: 'نشانی تحویل (در صورت تفاوت)',
+    deliveryRecipientName: 'نام دریافت‌کنندهٔ تحویل', deliveryRecipientPhone: 'تلفن دریافت‌کنندهٔ تحویل',
   },
   pashto: {
     title: 'د پېژندپاڼې سمون', subtitle: 'د اندروید بیا لوډېږږي.',
@@ -40,6 +57,11 @@ const copy = {
     gender: 'جنسیت', nationality: 'تابعیت', residenceCountry: 'د استوګنې هېواد',
     residenceCity: 'د استوګنې ښار', address: 'پته', postalCode: 'پوستي کوډ',
     identityDocumentType: 'د هويتي سند ډول', identityDocumentNumber: 'د هويتي سند شمېره',
+    grandfatherName: 'د نیکه نوم', placeOfBirth: 'د زېږون ځای', secondaryPhone: 'دوهمه اړیکه شمېره',
+    addressProvince: 'ولایت', addressDistrict: 'ناحیه / ولسوالي', addressNeighborhood: 'محله',
+    addressStreet: 'سړک', addressAlley: 'کوڅه', addressHouseNumber: 'د کور / ودانۍ شمېره',
+    deliveryInstructions: 'د رسولو لارښوونې', deliveryAddress: 'د رسولو پته (که توپیر ولري)',
+    deliveryRecipientName: 'د ترلاسه کوونکي نوم', deliveryRecipientPhone: 'د ترلاسه کوونکي اړیکه',
   },
   en: {
     title: 'Edit profile', subtitle: 'Details load from the central ACMS account.',
@@ -51,6 +73,11 @@ const copy = {
     gender: 'Gender', nationality: 'Nationality', residenceCountry: 'Country of residence',
     residenceCity: 'City of residence', address: 'Address', postalCode: 'Postal code',
     identityDocumentType: 'Identity document type', identityDocumentNumber: 'Identity document number',
+    grandfatherName: "Grandfather's name", placeOfBirth: 'Place of birth', secondaryPhone: 'Secondary phone',
+    addressProvince: 'Province', addressDistrict: 'District / Woleswali', addressNeighborhood: 'Neighborhood',
+    addressStreet: 'Street', addressAlley: 'Alley', addressHouseNumber: 'House / building number',
+    deliveryInstructions: 'Delivery instructions', deliveryAddress: 'Delivery address (if different)',
+    deliveryRecipientName: 'Delivery recipient name', deliveryRecipientPhone: 'Delivery recipient phone',
   },
 } as const;
 
@@ -63,6 +90,14 @@ const fields: (Omit<Field, 'label'> & { label: CopyKey })[] = [
   { key: 'address', label: 'address' }, { key: 'postalCode', label: 'postalCode', keyboardType: 'numeric', ltr: true },
   { key: 'identityDocumentType', label: 'identityDocumentType' },
   { key: 'identityDocumentNumber', label: 'identityDocumentNumber', ltr: true },
+  { key: 'grandfatherName', label: 'grandfatherName' }, { key: 'placeOfBirth', label: 'placeOfBirth' },
+  { key: 'secondaryPhone', label: 'secondaryPhone', keyboardType: 'phone-pad', ltr: true },
+  { key: 'addressProvince', label: 'addressProvince' }, { key: 'addressDistrict', label: 'addressDistrict' },
+  { key: 'addressNeighborhood', label: 'addressNeighborhood' }, { key: 'addressStreet', label: 'addressStreet' },
+  { key: 'addressAlley', label: 'addressAlley' }, { key: 'addressHouseNumber', label: 'addressHouseNumber' },
+  { key: 'deliveryAddress', label: 'deliveryAddress' }, { key: 'deliveryInstructions', label: 'deliveryInstructions' },
+  { key: 'deliveryRecipientName', label: 'deliveryRecipientName' },
+  { key: 'deliveryRecipientPhone', label: 'deliveryRecipientPhone', keyboardType: 'phone-pad', ltr: true },
 ];
 
 export default function ProfileEditScreen() {
@@ -100,7 +135,7 @@ export default function ProfileEditScreen() {
     {account.data ? <>
       {fields.map((field) => <View key={field.key}>
         <Text style={[styles.label, { textAlign: rtl && !field.ltr ? 'right' : 'left' }]}>{text[field.label]}</Text>
-        <TextInput accessibilityLabel={text[field.label]} value={form[field.key]} onChangeText={(value) => { setDirty(true); setConflict(false); setForm(current => ({ ...current, [field.key]: value })); }} keyboardType={field.keyboardType || 'default'} autoCapitalize={field.key === 'gender' || field.key === 'identityDocumentType' ? 'characters' : 'sentences'} autoCorrect={false} textAlign={rtl && !field.ltr ? 'right' : 'left'} multiline={field.key === 'address'} style={[styles.input, field.key === 'address' && styles.multiline, failed && styles.errorInput]} />
+        <TextInput accessibilityLabel={text[field.label]} value={form[field.key] || ''} onChangeText={(value) => { setDirty(true); setConflict(false); setForm(current => ({ ...current, [field.key]: value })); }} keyboardType={field.keyboardType || 'default'} autoCapitalize={field.key === 'gender' || field.key === 'identityDocumentType' ? 'characters' : 'sentences'} autoCorrect={false} textAlign={rtl && !field.ltr ? 'right' : 'left'} multiline={field.key === 'address' || field.key === 'deliveryAddress' || field.key === 'deliveryInstructions'} style={[styles.input, (field.key === 'address' || field.key === 'deliveryAddress' || field.key === 'deliveryInstructions') && styles.multiline, failed && styles.errorInput]} />
       </View>)}
       {message ? <Text accessibilityRole="alert" style={failed ? styles.error : styles.success}>{message}</Text> : null}
       {conflict ? <ACMSButton label={text.reload} onPress={() => void reload()} variant="secondary" /> : null}

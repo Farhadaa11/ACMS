@@ -19,7 +19,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": false,
+          "photosPermission": "برای انتخاب عکس مدارک از گالری به دسترسی تصاویر نیاز است.",
           "cameraPermission": "برای عکس‌گرفتن از مدارک شما به دوربین نیاز است.",
           "microphonePermission": false
         }

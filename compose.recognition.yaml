@@ -1,0 +1,32 @@
+# Internal-only recognition service. No published ports: the ACMS backend
+# must join the same Docker network (acms-internal) and call
+# http://acms-docrec:8000 with ACMS_DOCREC_URL / ACMS_DOCREC_SECRET set.
+services:
+  acms-docrec:
+    build: ./services/document-recognition
+    image: acms-document-recognition:local
+    container_name: acms-docrec
+    restart: unless-stopped
+    environment:
+      DOCREC_SECRET: ${DOCREC_SECRET:?set DOCREC_SECRET}
+      DOCREC_LANGS: ${DOCREC_LANGS:-en,arabic}
+      DOCREC_CONCURRENCY: "1"
+    mem_limit: 2g
+    cpus: "2.0"
+    expose:
+      - "8000"
+    networks:
+      - acms-internal
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=5).status==200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+networks:
+  acms-internal:
+    driver: bridge
